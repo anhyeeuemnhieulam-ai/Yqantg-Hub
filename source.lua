@@ -820,6 +820,69 @@ local function pressDepth(hit, row)
     hit.MouseButton1Up:Connect(function() tween(pp, 0.4, { Scale = 1.01 }, Enum.EasingStyle.Back) end)
 end
 
+----------------------------------------------------------------------
+-- Entrance FX: everything that "arrives" after the boot intro / when a window opens / when a tab opens
+--   FX.shine    light band sweeps once across an element
+--   FX.ping     accent ring that flashes and fades around an element
+--   FX.typeText label writes itself letter by letter
+-- (kept in one table so the file stays far away from Lua's local-variable limit)
+----------------------------------------------------------------------
+local FX = {}
+
+-- the object that actually clips (rows clip themselves, a button's wrapper does not -> its inner button does)
+function FX.host(inst)
+    if inst.ClipsDescendants then return inst end
+    for _, c in ipairs(inst:GetChildren()) do
+        if c:IsA("GuiObject") and c.ClipsDescendants then return c end
+    end
+    return inst
+end
+
+function FX.shine(host, strength)
+    if not (host and host.Parent) then return end
+    local band = create("Frame", {
+        AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(-0.2, 0, .5, 0), Size = UDim2.new(0.24, 0, 2.6, 0),
+        Rotation = 20, BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 40, Parent = host,
+    })
+    local mid = 1 - 0.75 * (strength or 0.6)
+    create("UIGradient", {
+        Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, mid), NumberSequenceKeypoint.new(1, 1),
+        }),
+        Parent = band,
+    })
+    tween(band, 0.7, { Position = UDim2.new(1.2, 0, .5, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
+    task.delay(0.8, function() band:Destroy() end)
+end
+
+function FX.ping(host, thick)
+    if not (host and host.Parent) then return end
+    local st = create("UIStroke", {
+        Color = resolve("Accent"), Thickness = thick or 1.5, Transparency = 0.15,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = host,
+    })
+    tween(st, 0.85, { Transparency = 1, Thickness = 0.5 }, Enum.EasingStyle.Quad)
+    task.delay(0.9, function() st:Destroy() end)
+end
+
+function FX.typeText(lbl, delay)
+    if not lbl then return end
+    local n = utf8.len(lbl.Text) or #lbl.Text
+    local id = (lbl:GetAttribute("_tw") or 0) + 1
+    lbl:SetAttribute("_tw", id)
+    lbl.MaxVisibleGraphemes = 0
+    task.spawn(function()
+        task.wait(delay or 0)
+        local step = math.clamp(0.4 / math.max(n, 1), 0.012, 0.035)
+        for g = 1, n do
+            if lbl:GetAttribute("_tw") ~= id or not lbl.Parent then return end
+            lbl.MaxVisibleGraphemes = g
+            task.wait(step)
+        end
+        if lbl:GetAttribute("_tw") == id and lbl.Parent then lbl.MaxVisibleGraphemes = -1 end
+    end)
+end
+
 -- Central animator: ONE Heartbeat connection drives every looping effect.
 -- Runs at ~30Hz and skips anything whose window / tab is hidden -> no FPS cost.
 local ANIM = {}
@@ -4418,19 +4481,72 @@ end
 local Tab = {}
 Tab.__index = Tab
 
--- sections rise out of the page one after another (scale + Back easing)
+-- Entrance: every section grows out of the page (Back overshoot, section titles type themselves) and every
+-- row / button inside it pops in one after another: scale from nothing + a light sweep + an accent ring.
 function Tab:_cascade(delay0)
     self._ctok = (self._ctok or 0) + 1
     local my = self._ctok
-    local list = self._secs or {}
-    for i, sc in ipairs(list) do
-        sc.Scale = 0.9
-        task.delay((delay0 or 0) + (i - 1) * 0.07, function()
-            if my == self._ctok then tween(sc, 0.6, { Scale = 1 }, Enum.EasingStyle.Back) end
+    local function alive() return my == self._ctok end
+    delay0 = delay0 or 0
+    local objs = self._secObjs or {}
+    local rows, lastT = {}, delay0
+    for si, sec in ipairs(objs) do
+        local sd = delay0 + math.min(si - 1, 6) * 0.1
+        sec.Scaler.Scale = 0.001
+        if sd + 0.6 > lastT then lastT = sd + 0.6 end
+        task.delay(sd, function()
+            if not alive() then return end
+            tween(sec.Scaler, 0.65, { Scale = 1 }, Enum.EasingStyle.Back)
+            if sec.Head then
+                FX.ping(sec.Frame, 2)
+                FX.shine(sec.Head, 0.5)
+                FX.typeText(sec.TitleLabel, 0.12)
+            end
         end)
+        local k = 0
+        local function add(e)
+            local pop = ROWPOP[e]
+            if not (pop and pop.Parent) then return end
+            k = k + 1
+            local idx = k
+            rows[#rows + 1] = { e, pop }
+            e:SetAttribute("_enter", true)                  -- the scroll-edge FX leaves this row alone meanwhile
+            pop.Scale = 0.001
+            local rd = sd + 0.16 + math.min(idx, 16) * 0.05 + math.max(idx - 16, 0) * 0.015
+            if rd + 0.7 > lastT then lastT = rd + 0.7 end
+            task.delay(rd, function()
+                if not alive() then return end
+                tween(pop, 0.6, { Scale = 1 }, Enum.EasingStyle.Back)
+                if idx <= 20 then
+                    local host = FX.host(e)
+                    FX.shine(host, 0.6)
+                    FX.ping(host, 1.5)
+                end
+            end)
+        end
+        if sec.Body then
+            for _, c in ipairs(sec.Body:GetChildren()) do
+                if c:IsA("GuiObject") then
+                    if c.Name == "Pair" then
+                        for _, c2 in ipairs(c:GetChildren()) do
+                            if c2:IsA("GuiObject") then add(c2) end
+                        end
+                    else
+                        add(c)
+                    end
+                end
+            end
+        end
     end
-    task.delay((delay0 or 0) + #list * 0.07 + 0.8, function()
-        if my == self._ctok then for _, sc in ipairs(list) do sc.Scale = 1 end end
+    -- settle: exact final state, then let the scroll-edge FX re-apply itself
+    task.delay(lastT + 0.1, function()
+        if not alive() then return end
+        for _, sec in ipairs(objs) do sec.Scaler.Scale = 1 end
+        for _, r in ipairs(rows) do
+            if r[2].Parent then r[2].Scale = 1 end
+            r[1]:SetAttribute("_enter", nil)
+        end
+        if self._fxReset then self._fxReset() end
     end)
 end
 
@@ -4465,6 +4581,7 @@ function Tab:AddSection(o)
     local fsh = sheen(frame, 90, 218)
     if HY() and not o.NoHeader then glassSkin(frame, { grad = fsh, stroke = fst, strokeGrad = fbev, strength = 0.7 }) end   -- section card = glass
     local fscale = create("UIScale", { Parent = frame })
+    if Yqantg._hold then fscale.Scale = 0.001 end          -- first boot: stays hidden until the entrance plays
     self._secs = self._secs or {}
     self._secs[#self._secs + 1] = fscale
     self._sections = self._sections or {}
@@ -4582,6 +4699,10 @@ function Tab:AddSection(o)
     end
     apply(false)
     if self._relayout then self._relayout(true) end
+
+    sec.Head, sec.TitleLabel, sec.Scaler = head, tl, fscale
+    self._secObjs = self._secObjs or {}
+    self._secObjs[#self._secObjs + 1] = sec
 
     function sec:SetName(str) if tl then tl.Text = string.upper(tostring(str)) end end
     function sec:Toggle(state) if state == nil then state = not open end; open = state; apply(true) end
@@ -4832,6 +4953,7 @@ function Yqantg:CreateWindow(cfg)
     local gui = self:_ensureGui()
     local Window = { Tabs = {}, Visible = true, Minimized = false, ActiveTab = nil }
     table.insert(self.Windows, Window)
+    self._hold = true      -- everything built before the entrance plays stays hidden (see Ent in this function)
     local function vgate() return Window.Visible and not Window._busy end
 
     local fs = cfg.Size or UDim2.fromOffset(600, 380)
@@ -6236,6 +6358,80 @@ function Yqantg:CreateWindow(cfg)
         return UDim2.fromOffset(p.X.Scale * gs.X + p.X.Offset + sz.X.Offset / 2, p.Y.Scale * gs.Y + p.Y.Offset + sz.Y.Offset / 2)
     end
 
+    -- ===== entrance choreography: header buttons -> title -> sidebar tabs -> the page itself =====
+    -- first boot: waits until the script that owns the window has finished building it (quiet for 0.2s)
+    -- re-open: plays right away while the window is still flying in
+    local Ent = {}
+    do
+        local lastBuild = os.clock()
+        Root.DescendantAdded:Connect(function() lastBuild = os.clock() end)
+
+        local function tabScale(t) return t.Button and t.Button:FindFirstChild("TabPress") end
+
+        -- everything visible at its final state (also the failsafe if the entrance ever errors)
+        function Ent.settle()
+            Yqantg._hold = false
+            for _, p in ipairs(popItems) do p.Scale = 1 end
+            title.MaxVisibleGraphemes = -1; subtitle.MaxVisibleGraphemes = -1
+            for _, t in ipairs(Window.Tabs) do
+                local us = tabScale(t)
+                if us then us.Scale = 1 end
+            end
+            local tab = Window.ActiveTab
+            if tab and tab._secs then for _, sc in ipairs(tab._secs) do sc.Scale = 1 end end
+        end
+
+        -- hidden start state (runs before the window becomes visible, so nothing flashes)
+        function Ent.prep()
+            for _, p in ipairs(popItems) do p.Scale = 0.001 end
+            title.MaxVisibleGraphemes = 0; subtitle.MaxVisibleGraphemes = 0
+            for _, t in ipairs(Window.Tabs) do
+                local us = tabScale(t)
+                if us then us.Scale = 0.001 end
+            end
+            local tab = Window.ActiveTab
+            if tab and tab._secs then for _, sc in ipairs(tab._secs) do sc.Scale = 0.001 end end
+        end
+
+        function Ent.chrome(base)
+            for i, p in ipairs(popItems) do
+                task.delay(base + (i - 1) * 0.06, function() tween(p, 0.6, { Scale = 1 }, Enum.EasingStyle.Back) end)
+            end
+            FX.typeText(title, base + 0.05)
+            FX.typeText(subtitle, base + 0.25)
+            for i, t in ipairs(Window.Tabs) do
+                local us = tabScale(t)
+                if us then
+                    us.Scale = 0.001
+                    task.delay(base + 0.1 + math.min(i - 1, 8) * 0.06, function()
+                        tween(us, 0.6, { Scale = 1 }, Enum.EasingStyle.Back)
+                        FX.shine(t.Button, 0.6)
+                    end)
+                end
+            end
+        end
+
+        function Ent.play(my, first)
+            local ok = pcall(function()
+                if first then
+                    local t0 = os.clock()
+                    repeat
+                        task.wait(0.05)
+                    until my ~= tok or (os.clock() - t0 > 0.4 and os.clock() - lastBuild > 0.2) or os.clock() - t0 > 3
+                else
+                    task.wait(0.14)
+                end
+                Yqantg._hold = false
+                if my ~= tok or not Window.Visible then return end
+                Ent.chrome(0)
+                if Window.ActiveTab then Window.ActiveTab:_cascade(0.14) end
+            end)
+            if not ok then Ent.settle() end
+        end
+
+        task.delay(10, function() if Yqantg._hold then Ent.settle() end end)   -- watchdog
+    end
+
     local function intro()
         tok = tok + 1
         local my = tok
@@ -6251,9 +6447,11 @@ function Yqantg:CreateWindow(cfg)
         scale.Scale = Window._scale * (from and 0.12 or 0.92)
         gt(Main, 1)
         introV.Value = 1
-        for _, p in ipairs(popItems) do p.Scale = 1 end
         title.TextTransparency = 0; subtitle.TextTransparency = 0
         for _, t in ipairs(Window.Tabs) do t.Label.TextTransparency = 0 end
+        local firstBoot = Yqantg._hold == true
+        Ent.prep()                                         -- chrome + page start hidden ...
+        task.spawn(Ent.play, my, firstBoot)                -- ... and then fly in one after another
         tween(Main, 0.22, { GroupTransparency = 0 }, Enum.EasingStyle.Quad)
         tween(scale, 0.34, { Scale = Window._scale }, Enum.EasingStyle.Quint)
         tween(Root, 0.34, { Position = restPos }, Enum.EasingStyle.Quint)
@@ -6678,7 +6876,8 @@ function Yqantg:CreateWindow(cfg)
         -- interaction FX: accent bar grows on hover, button squishes when pressed
         local tabInd = create("Frame", { AnchorPoint = Vector2.new(0, .5), Position = UDim2.new(0, 3, .5, 0), Size = UDim2.fromOffset(3, 0), BorderSizePixel = 0, ZIndex = 3, Parent = b })
         bind(tabInd, "BackgroundColor3", "Accent"); create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = tabInd })
-        local tabPress = create("UIScale", { Parent = b })
+        local tabPress = create("UIScale", { Name = "TabPress", Parent = b })
+        if Yqantg._hold then tabPress.Scale = 0.001 end
         if tab.Locked then
             drawIcon(b, "lock", { size = 13, color = Color3.fromRGB(206, 206, 214), pos = UDim2.new(1, -15, .5, 0), thick = 1.6 })
         end
@@ -6728,7 +6927,7 @@ function Yqantg:CreateWindow(cfg)
                 local top, Z = page.AbsolutePosition.Y, 60 * sc
                 for _, r in ipairs(rowsFx) do
                     local inst = r.inst
-                    if inst.Parent then
+                    if inst.Parent and not inst:GetAttribute("_enter") then
                         local cy = inst.AbsolutePosition.Y + inst.AbsoluteSize.Y * 0.5 - top
                         local t = math.clamp(math.min(cy, H - cy) / Z, 0, 1)
                         local want = 0.74 + 0.26 * (1 - (1 - t) * (1 - t))
@@ -6758,6 +6957,7 @@ function Yqantg:CreateWindow(cfg)
             page:GetPropertyChangedSignal("CanvasPosition"):Connect(update)
             page:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(function() task.defer(update) end)
             tab._fxUpdate = update
+            tab._fxReset = function() dirty = true; update() end
         end
         tab.Left, tab.Right = column(), column()
         tab.Full, tab.FullPad = full, fullPad
