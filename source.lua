@@ -7288,7 +7288,7 @@ function Yqantg:CreateWindow(cfg)
         Yqantg:_syncBlur()
         Yqantg:_sfx("Close")
         if Yqantg.Island ~= false and HY() then
-            pcall(function() Yqantg:IslandShow(tostring(cfg.Title or "Yqantg Hub"), "Hidden  ·  tap the mini to reopen", 2) end)
+            pcall(function() Yqantg:IslandShow(tostring(cfg.Title or "Yqantg Hub"), (Window._removing and "UI removed  ·  features still running" or "Hidden  ·  tap the mini to reopen"), 2) end)
         end
         task.delay(hideT, function()
             if my ~= tok then return end
@@ -7302,6 +7302,7 @@ function Yqantg:CreateWindow(cfg)
     end
 
     function Window:Toggle(state)
+        if Window._removing or Window._removed or Window._confirm then return end
         if state == nil then state = not Window.Visible end
         if state == Window.Visible then return end
         Window.Visible = state
@@ -7360,6 +7361,9 @@ function Yqantg:CreateWindow(cfg)
     end
 
     function Window:Destroy()
+        Window._removed = true
+        Window.Visible = false
+        if Window._confirm then pcall(Window._confirm) end
         if Window._orb then Window._orb:Destroy() end
         Root:Destroy()
         for i = #Yqantg.Windows, 1, -1 do if Yqantg.Windows[i] == Window then table.remove(Yqantg.Windows, i) end end
@@ -7474,7 +7478,182 @@ function Yqantg:CreateWindow(cfg)
     end
 
     minBtn.MouseButton1Click:Connect(function() Window:Minimize() end)
-    closeBtn.MouseButton1Click:Connect(function() Window:Close() end)
+    ------------------------------------------------ X button: centred confirm dialog -> remove the UI
+    -- Only the interface is removed. Nothing is unloaded: connections, loops and every feature that is
+    -- switched ON keep running exactly as before (use Yqantg:Unload() if you ever want to stop everything).
+    -- Texts can be overridden from CreateWindow: RemoveTitle / RemoveBody / RemoveConfirm / RemoveCancel
+    local DANGER, DANGER_D = Color3.fromRGB(255, 84, 98), Color3.fromRGB(58, 12, 20)
+
+    function Window:Remove()
+        if Window._removed or Window._removing then return end
+        Window._removing = true
+        if Window._orb then pcall(function() Window._orb:Destroy() end); Window._orb = nil end
+        Window._makeOrb = nil                      -- Close() must not bring the mini back
+        local function finish()
+            Window:Destroy()
+            pcall(function()
+                Yqantg:Notify({ Title = cfg.RemoveDoneTitle or "UI removed", Content = cfg.RemoveDoneBody or "Active features keep running.", Type = "Success" })
+            end)
+        end
+        if Window.Visible then
+            Window.Visible = false
+            outro()                                -- same fall / fade as closing, but no mini to fly into
+            task.delay((Window._outroDelay or 0) + 0.5, finish)
+        else
+            finish()
+        end
+    end
+
+    function Window:ConfirmRemove()
+        if Window._removed or Window._removing or Window._confirm then return end
+        Yqantg:_sfx("Click")
+        local W, H = 330, 184
+        local gs = gui.AbsoluteSize
+        if gs.X < 50 or gs.Y < 50 then
+            local c = workspace.CurrentCamera
+            gs = c and c.ViewportSize or Vector2.new(800, 450)
+        end
+        local base = math.min(Window._scale or 1, (gs.X - 24) / W, (gs.Y - 24) / H)
+        local hw, hh = W * base / 2 + 8, H * base / 2 + 8
+        -- centre of the menu (falls back to the centre of the screen)
+        local cx, cy = gs.X / 2, gs.Y / 2
+        pcall(function()
+            if Root.Visible and not Window.Minimized then
+                local a, sz = Root.AbsolutePosition - gui.AbsolutePosition, Root.AbsoluteSize
+                cx = math.clamp(a.X + sz.X / 2, hw, math.max(gs.X - hw, hw))
+                cy = math.clamp(a.Y + sz.Y / 2, hh, math.max(gs.Y - hh, hh))
+            end
+        end)
+
+        -- dim layer: swallows clicks, tapping it = Cancel
+        local dim = create("TextButton", {
+            Name = "YqantgConfirmDim", AutoButtonColor = false, Text = "", BorderSizePixel = 0,
+            BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1,
+            Position = UDim2.new(0, 0, 0, -120), Size = UDim2.new(1, 0, 1, 240), ZIndex = 400, Active = true, Parent = gui,
+        })
+        local holder = create("Frame", {
+            Name = "YqantgConfirm", AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(cx, cy),
+            Size = UDim2.fromOffset(W, H), BackgroundTransparency = 1, ZIndex = 401, Parent = gui,
+        })
+        local hScale = create("UIScale", { Scale = base * 0.82, Parent = holder })
+        softShadow(holder, { offset = 10, spread = 50, transparency = 0.3, z = 400 })
+        local card = create("Frame", { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, Active = true, ZIndex = 401, Parent = holder })
+        card.BackgroundColor3 = resolve("Panel")
+        corner(card, 14)
+        create("UIStroke", { Thickness = 1.2, Color = resolve("Stroke"), Transparency = 0.15, Parent = card })
+
+        -- accent hairline on top
+        local hair = create("Frame", {
+            AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 0), Size = UDim2.new(1, -44, 0, 2),
+            BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 402, Parent = card,
+        })
+        create("UIGradient", { Color = resolve("AccentGrad"), Parent = hair })
+
+        -- warning badge
+        local ic = create("Frame", {
+            AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 16), Size = UDim2.fromOffset(40, 40),
+            BackgroundColor3 = DANGER_D, BorderSizePixel = 0, ZIndex = 402, Parent = card,
+        })
+        create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = ic })
+        create("UIStroke", { Thickness = 1.6, Color = DANGER, Transparency = 0.15, Parent = ic })
+        create("TextLabel", {
+            BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "!", TextColor3 = DANGER,
+            TextSize = 24, Font = Enum.Font.GothamBlack, ZIndex = 403, Parent = ic,
+        })
+
+        create("TextLabel", {
+            BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 64), Size = UDim2.new(1, -28, 0, 20),
+            Text = cfg.RemoveTitle or "Remove UI?", TextColor3 = resolve("Text"), TextSize = 16,
+            Font = Enum.Font.GothamBold, ZIndex = 402, Parent = card,
+        })
+        create("TextLabel", {
+            BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 88), Size = UDim2.new(1, -36, 0, 40),
+            Text = cfg.RemoveBody or "The menu will be removed from the screen.\nFeatures that are ON keep running.",
+            TextColor3 = resolve("SubText"), TextSize = 12, Font = Enum.Font.Gotham, TextWrapped = true,
+            TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 402, Parent = card,
+        })
+
+        -- buttons
+        local bw = math.floor((W - 38) / 2)
+        local function mkBtn(label, x, danger)
+            local wrap = create("Frame", {
+                Position = UDim2.fromOffset(x, H - 52), Size = UDim2.fromOffset(bw, 36), BackgroundTransparency = 1, ZIndex = 402, Parent = card,
+            })
+            local us = create("UIScale", { Parent = wrap })
+            local fill = create("Frame", { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 402, Parent = wrap })
+            corner(fill, 10)
+            local st
+            if danger then
+                fill.BackgroundColor3 = WHITE
+                create("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(246, 70, 90), Color3.fromRGB(170, 28, 50)), Parent = fill })
+                st = create("UIStroke", { Thickness = 1, Color = Color3.fromRGB(255, 130, 140), Transparency = 0.4, Parent = fill })
+            else
+                fill.BackgroundColor3 = resolve("Element")
+                st = create("UIStroke", { Thickness = 1, Color = resolve("Stroke"), Transparency = 0.2, Parent = fill })
+            end
+            local b = create("TextButton", {
+                Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, AutoButtonColor = false, Text = label,
+                TextColor3 = danger and WHITE or resolve("Text"), TextSize = 13, Font = Enum.Font.GothamBold, ZIndex = 403, Parent = wrap,
+            })
+            b.MouseEnter:Connect(function()
+                tween(us, 0.18, { Scale = 1.04 }, Enum.EasingStyle.Back)
+                if not danger then tween(fill, 0.15, { BackgroundColor3 = resolve("Stroke") }) end
+                tween(st, 0.15, { Transparency = 0 })
+            end)
+            b.MouseLeave:Connect(function()
+                tween(us, 0.2, { Scale = 1 }, Enum.EasingStyle.Quad)
+                if not danger then tween(fill, 0.15, { BackgroundColor3 = resolve("Element") }) end
+                tween(st, 0.15, { Transparency = danger and 0.4 or 0.2 })
+            end)
+            b.MouseButton1Down:Connect(function() tween(us, 0.08, { Scale = 0.94 }) end)
+            b.MouseButton1Up:Connect(function() tween(us, 0.2, { Scale = 1.04 }, Enum.EasingStyle.Back) end)
+            return b
+        end
+        local bCancel  = mkBtn(cfg.RemoveCancel or "Cancel", 14, false)
+        local bConfirm = mkBtn(cfg.RemoveConfirm or "Remove UI", 14 + bw + 10, true)
+
+        -- fade helper: remembers every transparency so the whole dialog can fade in / out
+        local fades = {}
+        for _, d in ipairs(holder:GetDescendants()) do
+            if d:IsA("GuiObject") then
+                fades[#fades + 1] = { d, "BackgroundTransparency", d.BackgroundTransparency }
+                if d:IsA("TextLabel") or d:IsA("TextButton") then fades[#fades + 1] = { d, "TextTransparency", d.TextTransparency } end
+                if d:IsA("ImageLabel") then fades[#fades + 1] = { d, "ImageTransparency", d.ImageTransparency } end
+            elseif d:IsA("UIStroke") then
+                fades[#fades + 1] = { d, "Transparency", d.Transparency }
+            end
+        end
+        for _, f in ipairs(fades) do f[1][f[2]] = 1 end
+        tween(dim, 0.22, { BackgroundTransparency = 0.45 })
+        tween(hScale, 0.38, { Scale = base }, Enum.EasingStyle.Back)
+        for _, f in ipairs(fades) do tween(f[1], 0.22, { [f[2]] = f[3] }, Enum.EasingStyle.Quad) end
+
+        local done, keyConn = false, nil
+        local function close(after)
+            if done then return end
+            done = true
+            Window._confirm = nil
+            if keyConn then keyConn:Disconnect() end
+            if after then task.spawn(after) end
+            tween(dim, 0.18, { BackgroundTransparency = 1 })
+            tween(hScale, 0.18, { Scale = base * 0.9 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+            for _, f in ipairs(fades) do tween(f[1], 0.16, { [f[2]] = 1 }, Enum.EasingStyle.Quad) end
+            task.delay(0.24, function() dim:Destroy(); holder:Destroy() end)
+        end
+        Window._confirm = close
+
+        bCancel.MouseButton1Click:Connect(function() Yqantg:_sfx("Click"); close() end)
+        dim.MouseButton1Click:Connect(function() Yqantg:_sfx("Click"); close() end)
+        bConfirm.MouseButton1Click:Connect(function()
+            Yqantg:_sfx("Close")
+            close(function() Window:Remove() end)
+        end)
+        keyConn = UserInputService.InputBegan:Connect(function(i)
+            if i.KeyCode == Enum.KeyCode.Escape then close() end
+        end)
+    end
+
+    closeBtn.MouseButton1Click:Connect(function() Window:ConfirmRemove() end)
 
     connect(UserInputService.InputBegan, function(i, gp)
         if not gp and i.KeyCode == (cfg.ToggleKey or Enum.KeyCode.RightShift) then Window:Toggle() end
