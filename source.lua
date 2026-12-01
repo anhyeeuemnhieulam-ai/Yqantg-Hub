@@ -883,6 +883,27 @@ function FX.typeText(lbl, delay)
     end)
 end
 
+-- little spark burst (toggle ON, success moments): n dots fly out of (ox, oy) in the host's own pixels and fade
+function FX.sparks(host, ox, oy, n, spread)
+    if not (host and host.Parent) then return end
+    n, spread = n or 7, spread or 26
+    for i = 1, n do
+        local ang = (i / n) * math.pi * 2 + math.random() * 0.7
+        local dist = spread * (0.6 + math.random() * 0.8)
+        local sz = math.random(2, 3)
+        local dot = create("Frame", {
+            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(ox, oy), Size = UDim2.fromOffset(sz, sz),
+            BackgroundColor3 = resolve("Accent"), BorderSizePixel = 0, ZIndex = 30, Parent = host,
+        })
+        create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = dot })
+        tween(dot, 0.45 + math.random() * 0.25, {
+            Position = UDim2.fromOffset(ox + math.cos(ang) * dist, oy + math.sin(ang) * dist),
+            BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0),
+        }, Enum.EasingStyle.Quart)
+        task.delay(0.8, function() dot:Destroy() end)
+    end
+end
+
 -- Central animator: ONE Heartbeat connection drives every looping effect.
 -- Runs at ~30Hz and skips anything whose window / tab is hidden -> no FPS cost.
 local ANIM = {}
@@ -903,7 +924,18 @@ function Yqantg:_startAnimator()
         local t = os.clock()
         for i = 1, #ANIM do
             local e = ANIM[i]
-            if not e.dead and e.on ~= false and (not e.gate or e.gate()) then e.fn(t) end
+            if not e.dead and e.on ~= false then
+                -- every effect runs isolated: an error in one gate / effect can no longer stop the others
+                local okg, go = true, true
+                if e.gate then okg, go = pcall(e.gate) end
+                if okg and go then
+                    if pcall(e.fn, t) then e.err = 0
+                    else
+                        e.err = (e.err or 0) + 1
+                        if e.err >= 8 then e.dead = true end   -- keeps failing -> retire it quietly
+                    end
+                end
+            end
         end
         clean = clean + 1
         if clean >= 60 then
@@ -1242,8 +1274,11 @@ local function glassSkin(f, o)
 end
 
 -- click ripple (host must not use a UIListLayout and should clip descendants)
+-- v2: soft bloom + a thinner accent ring that trails behind it
 local function ripple(host, x, scaleObj, alpha)
+    if not (host and host.Parent) then return end
     local s = scaleObj and scaleObj.Scale or 1
+    if not s or s <= 0 then s = 1 end
     local w, h = host.AbsoluteSize.X / s, host.AbsoluteSize.Y / s
     local rx = math.clamp((x - host.AbsolutePosition.X) / s, 0, w)
     local d = math.max(w, h) * 2.8
@@ -1252,8 +1287,16 @@ local function ripple(host, x, scaleObj, alpha)
         BackgroundColor3 = WHITE, BackgroundTransparency = alpha or 0.75, BorderSizePixel = 0, ZIndex = 2, Parent = host,
     })
     corner(r, 500)
-    tween(r, 0.5, { Size = UDim2.fromOffset(d, d), BackgroundTransparency = 1 }, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
-    task.delay(0.55, function() r:Destroy() end)
+    tween(r, 0.55, { Size = UDim2.fromOffset(d, d), BackgroundTransparency = 1 }, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+    local ring = create("Frame", {
+        AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(rx, h / 2), Size = UDim2.fromOffset(0, 0),
+        BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 2, Parent = host,
+    })
+    corner(ring, 500)
+    local rs = create("UIStroke", { Thickness = 2, Color = resolve("Accent"), Transparency = 0.45, Parent = ring })
+    tween(ring, 0.8, { Size = UDim2.fromOffset(d * 0.8, d * 0.8) }, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+    tween(rs, 0.8, { Transparency = 1, Thickness = 0.5 }, Enum.EasingStyle.Quad)
+    task.delay(0.85, function() r:Destroy(); ring:Destroy() end)
 end
 
 -- keep: "window" (top bar always reachable) | "full" (fully on-screen) | nil
@@ -1434,7 +1477,7 @@ function Yqantg:Notify(o)
     if self.Island ~= false and HY() then
         pcall(function() self:IslandShow(o.Title or st[3], o.Content or "", math.min(o.Duration or 4, 3.5), o.Type or "Info") end)
     end
-    local duration = o.Duration or 4
+    local duration = math.max(tonumber(o.Duration) or 4, 0.2)
     self._notifCount = (self._notifCount or 0) + 1
     local BLACK = Color3.new(0, 0, 0)
 
@@ -1486,9 +1529,15 @@ function Yqantg:Notify(o)
         badge.Visible = true
     end)
 
+    -- status dot is drawn (a "●" glyph can render as an empty box on some fonts) and breathes softly
+    local tagDot = create("Frame", {
+        Position = UDim2.fromOffset(56, 10), Size = UDim2.fromOffset(6, 6), BackgroundColor3 = st[1], BorderSizePixel = 0, Parent = card,
+    })
+    create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = tagDot })
+    animate(tagDot, function(t) tagDot.BackgroundTransparency = 0.5 - 0.5 * math.sin(t * 4) * 0.5 - 0.2 end)
     local tag = create("TextLabel", {
-        BackgroundTransparency = 1, Position = UDim2.fromOffset(56, 7), Size = UDim2.new(1, -110, 0, 12),
-        Text = "●  " .. st[3], TextColor3 = st[1], TextSize = 9, Font = Enum.Font.GothamBold,
+        BackgroundTransparency = 1, Position = UDim2.fromOffset(67, 7), Size = UDim2.new(1, -120, 0, 12),
+        Text = st[3], TextColor3 = st[1], TextSize = 9, Font = Enum.Font.GothamBold,
         TextXAlignment = Enum.TextXAlignment.Left, Parent = card,
     })
     local title = create("TextLabel", {
@@ -1528,7 +1577,12 @@ function Yqantg:Notify(o)
         if dead then return end
         dead = true
         tween(slide, 0.3, { Position = UDim2.fromOffset(330, 0), Rotation = -10 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-        task.delay(0.32, function() spin:Disconnect(); wrap:Destroy() end)
+        task.delay(0.3, function()
+            spin:Disconnect()
+            -- the cards below glide up instead of jumping
+            if wrap.Parent then tween(wrap, 0.22, { Size = UDim2.new(1, 0, 0, 0) }, Enum.EasingStyle.Quint) end
+            task.delay(0.24, function() wrap:Destroy() end)
+        end)
     end
     close.MouseButton1Click:Connect(dismiss)
 
@@ -1566,8 +1620,22 @@ function Yqantg:Notify(o)
         tween(icon, 0.5, { Size = UDim2.fromOffset(36, 36) }, Enum.EasingStyle.Back)
         if not hasPic then fadeGlyph(iconTxt, 0.3, 0) end
     end)
-    tween(bar, duration, { Size = UDim2.new(0, 0, 0, 3) }, Enum.EasingStyle.Linear)
-    task.delay(duration, dismiss)
+    -- countdown pauses while the card is hovered / held (capped, so a stuck touch can never pin it forever)
+    local hovered, held = false, 0
+    card.MouseEnter:Connect(function() hovered = true end)
+    card.MouseLeave:Connect(function() hovered = false end)
+    task.spawn(function()
+        local left = duration
+        while left > 0 and not dead do
+            local dt = task.wait(0.05)
+            if hovered and held < 6 then held = held + dt else left = left - dt end
+            if bar.Parent then bar.Size = UDim2.new(math.max(left / duration, 0), 0, 0, 3) end
+        end
+        dismiss()
+    end)
+    task.delay(0.5, function()
+        if card.Parent and not dead then FX.shine(card, 0.45); FX.ping(icon, 1.5) end
+    end)
 end
 
 ----------------------------------------------------------------------
@@ -2657,6 +2725,14 @@ local function newRow(section, height)
     local stBev = bevelGrad(st)
     local GL = HY()                                        -- every element row is matte-gray Liquid Glass
     if GL then glassSkin(row, { grad = sh, stroke = st, strokeGrad = stBev, strength = 0.9 }) end
+    -- cursor spotlight: a soft light band glides under the pointer (created first so labels always draw above it)
+    local beam = create("Frame", {
+        Name = "Beam", AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 0), Size = UDim2.new(0, 130, 1, 0),
+        BackgroundColor3 = HY() and Yqantg.Glass.Hi or WHITE, BackgroundTransparency = 1, BorderSizePixel = 0, Parent = row,
+    })
+    create("UIGradient", { Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.84), NumberSequenceKeypoint.new(1, 1),
+    }), Parent = beam })
     -- HUD speed-lines on the right edge
     for n = 0, (HY() and -1 or 1) do
         local sl = create("Frame", {
@@ -2676,17 +2752,20 @@ local function newRow(section, height)
         tween(st, 0.18, { Color = resolve("Accent"), Transparency = GL and 0 or 0.3 })
         tween(pip, 0.25, { Size = UDim2.fromOffset(3, 20) }, Enum.EasingStyle.Back)
         tween(pop, 0.3, { Scale = 1.01 }, Enum.EasingStyle.Back)
+        tween(beam, 0.25, { BackgroundTransparency = 0 })
     end)
     row.MouseMoved:Connect(function(x)
         -- the light direction follows the cursor -> surface looks tilted toward it
         local rel = math.clamp((x - row.AbsolutePosition.X) / math.max(row.AbsoluteSize.X, 1), 0, 1)
         sh.Rotation = 90 + (rel - 0.5) * 70 * Yqantg.Depth
+        beam.Position = UDim2.new(rel, 0, 0, 0)
     end)
     row.MouseLeave:Connect(function()
         tween(st, 0.2, { Color = GL and Yqantg.Glass.Edge or resolve("Stroke"), Transparency = GL and 0 or 0.66 })
         tween(pip, 0.2, { Size = UDim2.fromOffset(3, 0) })
         tween(pop, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
         tween(sh, 0.35, { Rotation = 90 })
+        tween(beam, 0.3, { BackgroundTransparency = 1 })
     end)
     return row
 end
@@ -2868,6 +2947,7 @@ function Section:AddButton(o)
     btn.MouseButton1Up:Connect(function() tween(bs, 0.35, { Scale = 1 }, Enum.EasingStyle.Back) end)
     btn.MouseButton1Click:Connect(function()
         Yqantg:_sfx("Click")
+        FX.shine(btn, 0.55)
         if o.Callback then task.spawn(o.Callback) end
     end)
     addTip(btn, o.Tooltip)
@@ -2882,6 +2962,7 @@ function Section:AddToggle(o)
     local row = newRow(self, 34)
     tileUp(self, row, "toggle", 34)
     local tiles = self.Tiles == true
+    local fxOn = gateOf(self)
 
     -- lit row: accent wash + bright left edge when ON
     local tint = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0, Parent = row })
@@ -2932,6 +3013,19 @@ function Section:AddToggle(o)
             BackgroundColor3 = HY() and WHITE or (on and BLACK or resolve("SubText")),
             Rotation = HY() and 0 or (on and 225 or 45),
         }, Enum.EasingStyle.Back)
+        if anim and fxOn() then
+            if HY() then
+                -- gooey knob: stretches while it travels, then snaps back round
+                tween(knob, 0.12, { Size = UDim2.fromOffset(27, 15) }, Enum.EasingStyle.Quad)
+                task.delay(0.12, function()
+                    if knob.Parent then tween(knob, 0.38, { Size = UDim2.fromOffset(18, 18) }, Enum.EasingStyle.Back) end
+                end)
+            end
+            if on then
+                FX.ping(track, 1.6)
+                FX.sparks(track, (HY() and 44 or 38) - k, HY() and 12 or 9, 8, 24)
+            end
+        end
     end
     onTheme(function() render(false) end)
 
@@ -2952,6 +3046,7 @@ end
 ---------------------------------------------------------------- Slider
 function Section:AddSlider(o)
     local min, max, inc = o.Min or 0, o.Max or 100, o.Increment or 1
+    if not (tonumber(inc) and inc > 0) then inc = 1 end   -- Increment = 0 used to divide by zero (NaN value)
     local obj = { Type = "Slider", Value = math.clamp(o.Default or min, min, max) }
     local decimals = #((tostring(inc):match("%.(%d+)")) or "")
 
@@ -2968,6 +3063,15 @@ function Section:AddSlider(o)
     local fill = create("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = track })
     corner(fill, 3)
     gradient(fill, "AccentGrad")
+    fill.ClipsDescendants = true
+    -- liquid flow: a light band streams through the filled part while hovered / dragged
+    local flow = create("Frame", {
+        AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(-.3, .5), Size = UDim2.fromScale(.4, 2.4), Rotation = 18,
+        BackgroundColor3 = WHITE, BorderSizePixel = 0, Visible = false, ZIndex = 2, Parent = fill,
+    })
+    create("UIGradient", { Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.5), NumberSequenceKeypoint.new(1, 1),
+    }), Parent = flow })
     local knob = create("Frame", {
         AnchorPoint = Vector2.new(.5, .5), Size = UDim2.fromOffset(12, 12),
         BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = track,
@@ -3011,6 +3115,12 @@ function Section:AddSlider(o)
         obj:Set(min + (max - min) * a)
     end
     local hovering, sTrack = false, nil
+    local flowGate = gateOf(self)
+    animate(flow, function(t)
+        local on = dragging or hovering
+        if flow.Visible ~= on then flow.Visible = on end
+        if on then flow.Position = UDim2.fromScale(((t * 0.9) % 1.8) - 0.3, .5) end
+    end, function() return flowGate() end)
     local function knobSize(n) tween(knob, 0.2, { Size = UDim2.fromOffset(n, n) }, Enum.EasingStyle.Back) end
     hit.MouseEnter:Connect(function() hovering = true; if not dragging then knobSize(15) end end)
     hit.MouseLeave:Connect(function() hovering = false; if not dragging then knobSize(12) end end)
@@ -3072,10 +3182,13 @@ function Section:AddInput(o)
     box.Focused:Connect(function()
         bs.Color = resolve("Accent"); bs.Transparency = 0
         tween(ul, 0.35, { Size = UDim2.new(1, 0, 0, 2) }, Enum.EasingStyle.Quint)
+        FX.ping(box, 1.6)
+        tween(l, 0.2, { TextColor3 = resolve("Accent") })
     end)
     box.FocusLost:Connect(function()
         bs.Color = resolve("Stroke"); bs.Transparency = 0.5
         tween(ul, 0.25, { Size = UDim2.new(0, 0, 0, 2) })
+        tween(l, 0.25, { TextColor3 = resolve("Text") })
         if o.Numeric then
             local n = tonumber(box.Text)
             if not n then box.Text = tostring(obj.Value); return end
@@ -3232,7 +3345,7 @@ function Section:AddKeybind(o)
                     stopListening(); obj:Set(Enum.KeyCode.Unknown)
                 else
                     justBound = k
-                    ovTxt.Text = "BOUND  →  " .. keyLabel(k)
+                    ovTxt.Text = "BOUND:  " .. keyLabel(k)
                     obj:Set(k)
                     listenTok = listenTok + 1
                     local my = listenTok
@@ -3377,7 +3490,7 @@ function Section:AddDropdown(o)
                 n = n + 1
                 it[2].TextTransparency = 1
                 it[2].Position = UDim2.fromOffset(-8, 0)
-                task.delay(0.03 * n, function()
+                task.delay(math.min(0.03 * n, 0.33), function()
                     tween(it[2], 0.3, { TextTransparency = 0, Position = UDim2.fromOffset(8, 0) }, Enum.EasingStyle.Back)
                 end)
             end
@@ -4231,7 +4344,9 @@ function Section:AddStats()
     gradient(fill, "AccentGrad")
 
     local frames, acc = 0, 0
+    local statGate = gateOf(self)
     connect(RunService.Heartbeat, function(dt)
+        if not statGate() then frames, acc = 0, 0; return end
         frames = frames + 1; acc = acc + dt
         if acc >= 0.5 then
             local fps = math.floor(frames / acc + 0.5)
@@ -4410,7 +4525,9 @@ function Section:AddOverview(o)
     corner(fill, 3)
     gradient(fill, "AccentGrad")
     local frames, acc = 0, 0
+    local statGate = gateOf(self)
     connect(RunService.Heartbeat, function(dt)
+        if not statGate() then frames, acc = 0, 0; return end
         frames = frames + 1; acc = acc + dt
         if acc >= 0.5 then
             local fps = math.floor(frames / acc + 0.5)
@@ -4695,7 +4812,7 @@ function Tab:AddSection(o)
     if head then
         head.ClipsDescendants = true
         head.MouseButton1Down:Connect(function(x) ripple(head, x, self.Window._scaleObj, 0.88) end)
-        head.MouseButton1Click:Connect(function() open = not open; apply(true) end)
+        head.MouseButton1Click:Connect(function() open = not open; apply(true); FX.shine(head, 0.4) end)
     end
     apply(false)
     if self._relayout then self._relayout(true) end
@@ -5389,8 +5506,12 @@ function Yqantg:CreateWindow(cfg)
     title.Position = UDim2.fromOffset(52, 7); title.Size = UDim2.new(.5, -80, 0, 16)   -- runs up to the gear (was 100px -> "Prime Auto...")
     local ttg = gradient(title, "TextGrad")
     animate(title, function(t) ttg.Offset = Vector2.new(math.sin(t * 1.2) * 0.55, 0) end, vgate)
-    local subtitle = text(top, "●  " .. (cfg.Subtitle or LocalPlayer.Name), 10, "SubText", Enum.Font.Gotham)
-    subtitle.Position = UDim2.fromOffset(52, 24); subtitle.Size = UDim2.new(.5, -80, 0, 14)
+    local subtitle = text(top, cfg.Subtitle or LocalPlayer.Name, 10, "SubText", Enum.Font.Gotham)
+    subtitle.Position = UDim2.fromOffset(64, 24); subtitle.Size = UDim2.new(.5, -92, 0, 14)
+    local subDot = create("Frame", { Position = UDim2.fromOffset(52, 29), Size = UDim2.fromOffset(6, 6), BorderSizePixel = 0, Parent = top })
+    create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = subDot })
+    bind(subDot, "BackgroundColor3", "Accent")
+    animate(subDot, function(t) subDot.BackgroundTransparency = 0.5 - 0.5 * math.sin(t * 3) * 0.5 - 0.2 end, vgate)
     -- never cut the header text: shrink the font a little until it fits (min 9 / 8), "..." only as a last resort
     local function fitHeader()
         for _, e in ipairs({ { title, 14, 9 }, { subtitle, 10, 8 } }) do
