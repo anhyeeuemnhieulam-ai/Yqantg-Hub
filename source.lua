@@ -208,6 +208,7 @@ local Yqantg = {
     Depth        = 1,        -- 3D intensity (0 = flat, 1 = default, 1.5 = max)
     Parallax     = true,     -- window follows cursor with depth
     BlurEnabled  = true,     -- backdrop blur while a window is open
+    PhysicsUI    = true,     -- open / close: everything drops in and falls out with real gravity + bounce
     RandomFX     = true,     -- random premium effect on every click / toggle / tab
     RandomFXHover = true,    -- small random sparkle when hovering a button
     SoundEnabled = true,
@@ -1254,6 +1255,223 @@ function FX.autoAttach(gui)
     for _, d in ipairs(gui:GetDescendants()) do fxAttach(d) end
     gui.DescendantAdded:Connect(function(d) fxAttach(d) end)
 end
+
+-- ======================================================================
+-- PHYSICS UI: a tiny rigid-body sim (gravity, bounce, spin, squash) for the open / close choreography.
+--   PH.drop(inst, o)  falls in from above, bounces, wobbles and settles exactly on its slot
+--   PH.fall(inst, o)  hops up, then drops out of the screen spinning
+-- Children of a UIListLayout ignore Position, so they are moved through AnchorPoint instead
+-- (shift = anchor * own size); everything else is moved through Position. One Heartbeat drives all bodies
+-- and disconnects itself when nothing is left to simulate.
+--   Yqantg.PhysicsUI = false -> classic tween open / close
+-- ======================================================================
+local PH = { anchorOK = true }
+FX.phys = PH
+local LIST, CONN = {}, nil
+local LAYOUTS = { UIListLayout = true, UIGridLayout = true, UITableLayout = true, UIPageLayout = true }
+
+function PH.on() return Yqantg.PhysicsUI ~= false end
+
+local function inLayout(inst)
+    local par = inst.Parent
+    if not par then return false end
+    for _, c in ipairs(par:GetChildren()) do
+        if LAYOUTS[c.ClassName] then return true end
+    end
+    return false
+end
+
+local function measure(inst, axis, fb)
+    local ok, v = pcall(function() return inst.AbsoluteSize[axis] / fxScaleOf(inst) end)
+    if not ok or not v or v ~= v or v < 8 then
+        local o = inst.Size[axis].Offset
+        v = (o and o > 8) and o or fb
+    end
+    return math.clamp(v, 12, 700)
+end
+
+-- write the body's current state onto the instance (false = somebody else took over, stop simulating)
+local function put(b)
+    local i = b.inst
+    if not i.Parent then return false end
+    if b.free then
+        if b.last and i.Position ~= b.last then return false end      -- the user dragged the window meanwhile
+        local u = UDim2.new(b.p0.X.Scale, math.floor(b.p0.X.Offset + b.x + 0.5), b.p0.Y.Scale, math.floor(b.p0.Y.Offset + b.y + 0.5))
+        i.Position = u; b.last = u
+    elseif PH.anchorOK ~= false then
+        i.AnchorPoint = Vector2.new(b.a0.X - b.x / b.w, b.a0.Y - b.y / b.h)
+    end
+    i.Rotation = b.r0 + b.rot
+    if b.pop and b.pop.Parent then b.pop.Scale = b.sc end
+    return true
+end
+
+local function restoreBody(b)
+    local i = b.inst
+    pcall(function()
+        if b.free then
+            if not b.aborted then i.Position = b.p0 end
+        else
+            i.AnchorPoint = b.a0
+        end
+        i.Rotation = b.r0
+        if b.pop and b.pop.Parent then b.pop.Scale = 1 end
+    end)
+end
+
+function PH.release(inst, restore)
+    local b = LIST[inst]
+    if not b then return end
+    LIST[inst] = nil
+    b.dead = true
+    if restore then restoreBody(b) end
+end
+
+function PH.restoreAll()
+    for inst, b in pairs(LIST) do
+        b.dead = true
+        LIST[inst] = nil
+        restoreBody(b)
+    end
+end
+
+local function newBody(inst, o, mode)
+    PH.release(inst, true)
+    local free = o.free
+    if free == nil then free = not inLayout(inst) end
+    local b = {
+        inst = inst, mode = mode, pop = o.pop, free = free, age = 0,
+        a0 = inst.AnchorPoint, p0 = inst.Position, r0 = inst.Rotation,
+        h = o.h or measure(inst, "Y", o.hfb or 36), w = o.w or measure(inst, "X", 200),
+        x = 0, y = 0, vx = 0, vy = 0, rot = 0, vrot = 0, sc = 1, vsc = 0,
+    }
+    b.moves = free or PH.anchorOK ~= false
+    return b
+end
+
+local function simIn(b, dt)
+    b.vy = b.vy + b.g * dt
+    b.y = b.y + b.vy * dt
+    if b.y >= 0 then
+        local imp = b.vy
+        b.y = 0
+        if imp > 130 then
+            b.vy = -imp * b.e
+            b.vsc = b.vsc - math.min(imp / 240, 4) * b.sq                      -- squash on impact
+            b.vrot = b.vrot + (math.random() - 0.5) * imp / 30                 -- and a little kick sideways
+            if b.land and imp > 480 and not b.landed then
+                b.landed = true
+                pcall(FX.ping, FX.host(b.inst), 1.3)
+            end
+        else
+            b.vy = 0; b.resting = true
+        end
+    end
+    b.vrot = b.vrot + (-b.kr * b.rot - b.cr * b.vrot) * dt                      -- damped springs: wobble + jelly
+    b.rot = b.rot + b.vrot * dt
+    b.vsc = b.vsc + (-b.ks * (b.sc - 1) - b.cs * b.vsc) * dt
+    b.sc = math.clamp(b.sc + b.vsc * dt, 0.4, 1.25)
+    b.x = b.x * (1 - math.min(1, 10 * dt))
+end
+
+local function simOut(b, dt)
+    b.vy = b.vy + b.g * dt
+    b.y = b.y + b.vy * dt
+    b.x = b.x + b.vx * dt
+    b.vrot = b.vrot * (1 + 0.8 * dt)
+    b.rot = math.clamp(b.rot + b.vrot * dt, -140, 140)
+    if not b.moves then b.sc = math.max(0.001, 1 - math.max(0, b.y) / b.fall * 1.15) end
+end
+
+local function ensure()
+    if CONN then return end
+    CONN = RunService.Heartbeat:Connect(function(dt)
+        dt = math.min(dt, 1 / 20)
+        local live = false
+        for inst, b in pairs(LIST) do
+            if b.dead or not inst.Parent then
+                LIST[inst] = nil
+            elseif not b.parked then
+                live = true
+                b.age = b.age + dt
+                if b.mode == "in" then
+                    simIn(b, dt / 2); simIn(b, dt / 2)
+                    local still = b.resting and math.abs(b.rot) < 0.06 and math.abs(b.vrot) < 0.8
+                        and math.abs(b.sc - 1) < 0.003 and math.abs(b.vsc) < 0.08
+                    if still or b.age > 2.6 then
+                        LIST[inst] = nil; restoreBody(b)
+                    elseif not put(b) then
+                        b.aborted = true; LIST[inst] = nil
+                    end
+                else
+                    local go = true
+                    if not b.started then
+                        b.wait = b.wait - dt
+                        if b.wait > 0 then go = false
+                        else
+                            b.started = true
+                            b.vy = -(90 + math.random() * 140)                  -- anticipation hop
+                            b.vx = (math.random() - 0.5) * 110
+                            b.vrot = (math.random() - 0.5) * 2 * b.spin
+                        end
+                    end
+                    if go then
+                        simOut(b, dt / 2); simOut(b, dt / 2)
+                        if b.y >= b.fall then
+                            b.parked = true
+                            if b.pop and b.pop.Parent then b.pop.Scale = 0.001 end
+                            if b.free then put(b) end
+                        elseif not put(b) then
+                            b.aborted = true; LIST[inst] = nil
+                        end
+                    end
+                end
+            end
+        end
+        if not live then CONN:Disconnect(); CONN = nil end
+    end)
+end
+
+function PH.drop(inst, o)
+    if not (inst and inst.Parent) then return end
+    o = o or {}
+    local b = newBody(inst, o, "in")
+    b.g, b.e = o.g or 2800, o.bounce or 0.34
+    b.kr, b.cr, b.ks, b.cs = o.kr or 150, o.cr or 9, 420, 15
+    b.sq, b.land = o.sq or 1, o.land
+    b.y = -(o.drop or 56)
+    b.vy = math.random() * 60
+    b.rot = (math.random() - 0.5) * 2 * (o.tilt or 5)
+    b.sc = b.moves and 1 or 0.55          -- no translation available -> pure jelly pop instead
+    if not put(b) then return end
+    LIST[inst] = b
+    ensure()
+end
+
+function PH.fall(inst, o)
+    if not (inst and inst.Parent) then return end
+    o = o or {}
+    local b = newBody(inst, o, "out")
+    b.g, b.fall, b.wait, b.spin = o.g or 2400, o.fall or 480, o.wait or 0, o.spin or 40
+    LIST[inst] = b
+    ensure()
+end
+
+-- one-time self test: does this client honour AnchorPoint on UIListLayout children? (if not, fall back to jelly pops)
+function PH.calibrate(gui)
+    task.spawn(function()
+        local holder = create("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(20, 60), Position = UDim2.fromOffset(-100, -100), Parent = gui })
+        create("UIListLayout", { Parent = holder })
+        local c = create("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(20, 20), Parent = holder })
+        RunService.Heartbeat:Wait(); RunService.Heartbeat:Wait()
+        if c.AbsoluteSize.X < 1 then holder:Destroy(); return end            -- not laid out yet: inconclusive, keep default
+        local y0 = c.AbsolutePosition.Y
+        c.AnchorPoint = Vector2.new(0, 1)
+        RunService.Heartbeat:Wait(); RunService.Heartbeat:Wait()
+        PH.anchorOK = math.abs(c.AbsolutePosition.Y - (y0 - 20)) < 2
+        holder:Destroy()
+    end)
+end
 end
 
 -- Central animator: ONE Heartbeat connection drives every looping effect.
@@ -1757,6 +1975,7 @@ function Yqantg:_ensureGui()
     self._gui = g
     self:_startAnimator()
     FX.autoAttach(g)
+    FX.phys.calibrate(g)
     self._notifHolder = create("Frame", {
         Name = "Notifications", BackgroundTransparency = 1,
         AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 12),
@@ -4955,20 +5174,49 @@ Tab.__index = Tab
 
 -- Entrance: every section grows out of the page (Back overshoot, section titles type themselves) and every
 -- row / button inside it pops in one after another: scale from nothing + a light sweep + an accent ring.
+-- every section card + row of this tab, top to bottom (used by the physics open / close)
+function Tab:_bodies()
+    local out = {}
+    for _, sec in ipairs(self._secObjs or {}) do
+        if sec.Frame and sec.Scaler then out[#out + 1] = { inst = sec.Frame, pop = sec.Scaler, kind = "sec" } end
+        if sec.Body then
+            local function add(e)
+                local pop = ROWPOP[e]
+                if pop and pop.Parent then out[#out + 1] = { inst = e, pop = pop, kind = "row" } end
+            end
+            for _, c in ipairs(sec.Body:GetChildren()) do
+                if c:IsA("GuiObject") then
+                    if c.Name == "Pair" then
+                        for _, c2 in ipairs(c:GetChildren()) do if c2:IsA("GuiObject") then add(c2) end end
+                    else
+                        add(c)
+                    end
+                end
+            end
+        end
+    end
+    return out
+end
+
 function Tab:_cascade(delay0)
     self._ctok = (self._ctok or 0) + 1
     local my = self._ctok
     local function alive() return my == self._ctok end
     delay0 = delay0 or 0
+    local PHY = FX.phys.on()
     local objs = self._secObjs or {}
     local rows, lastT = {}, delay0
     for si, sec in ipairs(objs) do
         local sd = delay0 + math.min(si - 1, 6) * 0.1
         sec.Scaler.Scale = 0.001
-        if sd + 0.6 > lastT then lastT = sd + 0.6 end
+        if sd + (PHY and 1.2 or 0.6) > lastT then lastT = sd + (PHY and 1.2 or 0.6) end
         task.delay(sd, function()
             if not alive() then return end
-            tween(sec.Scaler, 0.65, { Scale = 1 }, Enum.EasingStyle.Back)
+            if PHY then
+                FX.phys.drop(sec.Frame, { pop = sec.Scaler, drop = 64 + math.random(0, 20), bounce = 0.18, tilt = 1.4, sq = 0.35, g = 2600, hfb = 140 })
+            else
+                tween(sec.Scaler, 0.65, { Scale = 1 }, Enum.EasingStyle.Back)
+            end
             if sec.Head then
                 FX.ping(sec.Frame, 2)
                 FX.shine(sec.Head, 0.5)
@@ -4985,10 +5233,14 @@ function Tab:_cascade(delay0)
             e:SetAttribute("_enter", true)                  -- the scroll-edge FX leaves this row alone meanwhile
             pop.Scale = 0.001
             local rd = sd + 0.16 + math.min(idx, 16) * 0.05 + math.max(idx - 16, 0) * 0.015
-            if rd + 0.7 > lastT then lastT = rd + 0.7 end
+            if rd + (PHY and 1.4 or 0.7) > lastT then lastT = rd + (PHY and 1.4 or 0.7) end
             task.delay(rd, function()
                 if not alive() then return end
-                tween(pop, 0.6, { Scale = 1 }, Enum.EasingStyle.Back)
+                if PHY then
+                    FX.phys.drop(e, { pop = pop, drop = 44 + math.random(0, 36), bounce = 0.34, tilt = 5, land = idx <= 14 })
+                else
+                    tween(pop, 0.6, { Scale = 1 }, Enum.EasingStyle.Back)
+                end
                 if idx <= 20 then
                     local host = FX.host(e)
                     FX.shine(host, 0.6)
@@ -5013,8 +5265,12 @@ function Tab:_cascade(delay0)
     -- settle: exact final state, then let the scroll-edge FX re-apply itself
     task.delay(lastT + 0.1, function()
         if not alive() then return end
-        for _, sec in ipairs(objs) do sec.Scaler.Scale = 1 end
+        for _, sec in ipairs(objs) do
+            if PHY then FX.phys.release(sec.Frame, true) end
+            sec.Scaler.Scale = 1
+        end
         for _, r in ipairs(rows) do
+            if PHY then FX.phys.release(r[1], true) end
             if r[2].Parent then r[2].Scale = 1 end
             r[1]:SetAttribute("_enter", nil)
         end
@@ -6600,6 +6856,7 @@ function Yqantg:CreateWindow(cfg)
     -- SOUND & INPUT
     local sndCard = card("SOUND & INPUT")
     toggleRow(sndCard, "Sound cues", function() return Yqantg.SoundEnabled end, function(b) Yqantg.SoundEnabled = b end)
+    toggleRow(sndCard, "Physics open / close", function() return Yqantg.PhysicsUI ~= false end, function(b) Yqantg.PhysicsUI = b end)
     toggleRow(sndCard, "Random click effects", function() return Yqantg.RandomFX ~= false end, function(b) Yqantg.RandomFX = b end)
     toggleRow(sndCard, "Hover sparkles", function() return Yqantg.RandomFXHover ~= false end, function(b) Yqantg.RandomFXHover = b end)
     sliderRow(sndCard, "Volume", 0, 1.5, 0.05, function() return Yqantg.SoundVolume or 1 end, function(v) Yqantg.SoundVolume = v end, pct)
@@ -6774,7 +7031,7 @@ function Yqantg:CreateWindow(cfg)
     -- RESET + info
     local defaults = {
         theme = self.CurrentTheme, scale = base, depth = Yqantg.Depth, par = Yqantg.Parallax, blur = Yqantg.BlurEnabled,
-        snd = Yqantg.SoundEnabled, rfx = Yqantg.RandomFX, rfh = Yqantg.RandomFXHover, vol = Yqantg.SoundVolume or 1, block = Yqantg.BlockInput, tips = Yqantg.Tooltips ~= false, bg = 0.6, auto = false, autoInt = 120,
+        snd = Yqantg.SoundEnabled, phy = Yqantg.PhysicsUI, rfx = Yqantg.RandomFX, rfh = Yqantg.RandomFXHover, vol = Yqantg.SoundVolume or 1, block = Yqantg.BlockInput, tips = Yqantg.Tooltips ~= false, bg = 0.6, auto = false, autoInt = 120,
     }
     local function resetAll()
         Yqantg:SetTheme(defaults.theme)
@@ -6783,6 +7040,7 @@ function Yqantg:CreateWindow(cfg)
         Yqantg.Parallax = defaults.par
         Yqantg.BlurEnabled = defaults.blur; Yqantg:_syncBlur()
         Yqantg.SoundEnabled = defaults.snd
+        Yqantg.PhysicsUI = defaults.phy
         Yqantg.RandomFX = defaults.rfx; Yqantg.RandomFXHover = defaults.rfh
         Yqantg.SoundVolume = defaults.vol
         Yqantg.BlockInput = defaults.block; Yqantg:_lock("refresh", false)
@@ -6832,9 +7090,10 @@ function Yqantg:CreateWindow(cfg)
     pClose.MouseButton1Click:Connect(function() Yqantg:_sfx("Click"); setPanel(false) end)
 
     ------------------------------------------------ window methods (3D open / close)
-    local popItems = {}
+    local popItems, hdrBtns = {}, {}
     for _, b in ipairs({ avatar, closeBtn, minBtn, gearBtn }) do
         popItems[#popItems + 1] = create("UIScale", { Parent = b })
+        hdrBtns[#hdrBtns + 1] = b
     end
 
     local restPos
@@ -6890,7 +7149,13 @@ function Yqantg:CreateWindow(cfg)
 
         function Ent.chrome(base)
             for i, p in ipairs(popItems) do
-                task.delay(base + (i - 1) * 0.06, function() tween(p, 0.6, { Scale = 1 }, Enum.EasingStyle.Back) end)
+                task.delay(base + (i - 1) * 0.06, function()
+                    if FX.phys.on() then
+                        FX.phys.drop(hdrBtns[i], { pop = p, drop = 56 + math.random(0, 30), bounce = 0.42, tilt = 9, hfb = 28 })
+                    else
+                        tween(p, 0.6, { Scale = 1 }, Enum.EasingStyle.Back)
+                    end
+                end)
             end
             FX.typeText(title, base + 0.05)
             FX.typeText(subtitle, base + 0.25)
@@ -6899,11 +7164,36 @@ function Yqantg:CreateWindow(cfg)
                 if us then
                     us.Scale = 0.001
                     task.delay(base + 0.1 + math.min(i - 1, 8) * 0.06, function()
-                        tween(us, 0.6, { Scale = 1 }, Enum.EasingStyle.Back)
+                        if FX.phys.on() and t.Button then
+                            FX.phys.drop(t.Button, { pop = us, drop = 60 + math.random(0, 24), bounce = 0.38, tilt = 4 })
+                        else
+                            tween(us, 0.6, { Scale = 1 }, Enum.EasingStyle.Back)
+                        end
                         FX.shine(t.Button, 0.6)
                     end)
                 end
             end
+        end
+
+        -- outro: everything loses its footing and falls (the bottom of the page lets go first)
+        function Ent.out()
+            local P = FX.phys
+            if not P.on() then return 0 end
+            for i, b in ipairs(hdrBtns) do P.fall(b, { pop = popItems[i], wait = math.random() * 0.1, fall = 260, hfb = 28 }) end
+            for i, t in ipairs(Window.Tabs) do
+                local us = tabScale(t)
+                if us and t.Button and i <= 14 then P.fall(t.Button, { pop = us, wait = 0.02 * i + math.random() * 0.05, fall = 420 }) end
+            end
+            local tab = Window.ActiveTab
+            if tab and tab._bodies then
+                local list = tab:_bodies()
+                local n = math.min(#list, 90)
+                for i = 1, n do
+                    local it = list[i]
+                    P.fall(it.inst, { pop = it.pop, wait = (1 - i / n) * 0.2 + math.random() * 0.07, fall = 560, hfb = it.kind == "sec" and 140 or 36 })
+                end
+            end
+            return 0.26
         end
 
         function Ent.play(my, first)
@@ -6930,12 +7220,14 @@ function Yqantg:CreateWindow(cfg)
     local function intro()
         tok = tok + 1
         local my = tok
+        FX.phys.restoreAll()                               -- cancel any fall that was still running
+        local PHY = FX.phys.on()
         restPos = restPos or Root.Position
         Root.Visible = true
         -- smooth + light: one scale/move/fade, nothing else animates while it plays
         Window._busy = true
         Window._settled = false
-        task.delay(0.4, function() if my == tok then Window._busy = false; Window._settled = true end end)
+        task.delay((PHY and not orbCenter()) and 0.95 or 0.4, function() if my == tok then Window._busy = false; Window._settled = true end end)
         local from = orbCenter()
         Root.Rotation = 0
         Root.Position = from or UDim2.new(restPos.X.Scale, restPos.X.Offset, restPos.Y.Scale, restPos.Y.Offset + 16)
@@ -6949,7 +7241,12 @@ function Yqantg:CreateWindow(cfg)
         task.spawn(Ent.play, my, firstBoot)                -- ... and then fly in one after another
         tween(Main, 0.22, { GroupTransparency = 0 }, Enum.EasingStyle.Quad)
         tween(scale, 0.34, { Scale = Window._scale }, Enum.EasingStyle.Quint)
-        tween(Root, 0.34, { Position = restPos }, Enum.EasingStyle.Quint)
+        if PHY and not from then
+            Root.Position = restPos                         -- the window itself drops in from above and bounces
+            FX.phys.drop(Root, { free = true, drop = 340, bounce = 0.3, tilt = 2.2, g = 3400, land = false })
+        else
+            tween(Root, 0.34, { Position = restPos }, Enum.EasingStyle.Quint)
+        end
         Yqantg:_syncBlur()
         Yqantg:_sfx("Open")
         if Yqantg.Island ~= false and HY() then
@@ -6964,21 +7261,40 @@ function Yqantg:CreateWindow(cfg)
         if Window._settled ~= false then restPos = Root.Position end
         Window._busy = true
         setPanel(false)
+        local PHY = FX.phys.on()
+        local dly = PHY and Ent.out() or 0                 -- buttons, tabs and rows fall first ...
         local to = orbCenter()
-        tween(Main, 0.2, { GroupTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-        tween(scale, 0.26, { Scale = Window._scale * (to and 0.12 or 0.92) }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-        tween(Root, 0.26, {
-            Position = to or UDim2.new(restPos.X.Scale, restPos.X.Offset, restPos.Y.Scale, restPos.Y.Offset + 16),
-        }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+        local hideT = 0.3
+        local function shell()
+            tween(Main, 0.2, { GroupTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+            tween(scale, 0.26, { Scale = Window._scale * (to and 0.12 or 0.92) }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+            tween(Root, 0.26, {
+                Position = to or UDim2.new(restPos.X.Scale, restPos.X.Offset, restPos.Y.Scale, restPos.Y.Offset + 16),
+            }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+        end
+        if not PHY then
+            shell()
+        elseif to then
+            hideT = dly + 0.3                              -- ... then the shell flies into the orb
+            task.delay(dly, function() if my == tok then shell() end end)
+        else
+            local gh = gui.AbsoluteSize.Y
+            if gh < 2 then gh = 800 end
+            -- ... then the window itself loses its footing and drops off the screen
+            FX.phys.fall(Root, { free = true, wait = dly, fall = math.max(gh - Root.AbsolutePosition.Y, 320) + 60, g = 3800, spin = 14 })
+            hideT = dly + 0.72
+        end
+        Window._outroDelay = hideT - 0.3
         Yqantg:_syncBlur()
         Yqantg:_sfx("Close")
         if Yqantg.Island ~= false and HY() then
             pcall(function() Yqantg:IslandShow(tostring(cfg.Title or "Yqantg Hub"), "Hidden  ·  tap the mini to reopen", 2) end)
         end
-        task.delay(0.3, function()
+        task.delay(hideT, function()
             if my ~= tok then return end
             Root.Visible = false
             Window._busy = false
+            FX.phys.restoreAll()
             Root.Rotation = 0
             Root.Position = restPos
             scale.Scale = Window._scale
@@ -7040,7 +7356,7 @@ function Yqantg:CreateWindow(cfg)
         if not Window.Visible then return end
         if Window._makeOrb then Window._makeOrb() end   -- guarantee a mini exists, even if ToggleButton = false
         Window:Toggle(false)
-        if Window._orbPop then task.delay(0.3, Window._orbPop) end
+        if Window._orbPop then task.delay(0.3 + (Window._outroDelay or 0), Window._orbPop) end
     end
 
     function Window:Destroy()
