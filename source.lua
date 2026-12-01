@@ -233,7 +233,7 @@ local Yqantg = {
     Flags        = {},
     Options      = {},
     Windows      = {},
-    CurrentTheme = "Luxe",
+    CurrentTheme = "Black Crimson",
     Style        = "Float",   -- "Float" (no frame, luxe) | "HyperOS" (soft light glass islands) | "Classic" (old neon look)
     TapOutsideToClose = false,
     Island       = true,      -- Dynamic Island pill at the top of the screen
@@ -399,6 +399,9 @@ Yqantg.Themes.Oni = th(C(255, 62, 62), C(255, 150, 40), C(255, 110, 70), C(26, 2
 -- Luxe: black glass + champagne gold
 Yqantg.Themes.Luxe = th(C(236, 206, 150), C(184, 144, 84), C(255, 240, 206), C(112, 86, 42), C(122, 94, 46), C(30, 24, 12),
     C(8, 8, 10), C(12, 12, 14), C(16, 16, 19), C(22, 22, 26), C(160, 130, 76), C(250, 246, 238), C(164, 156, 142))
+-- Black Crimson: void-black glass, blood-red light, wine shadows (the default look)
+Yqantg.Themes["Black Crimson"] = th(C(232, 30, 58), C(132, 6, 30), C(255, 62, 86), C(16, 0, 4), C(112, 10, 30), C(14, 2, 5),
+    C(5, 2, 3), C(10, 4, 6), C(16, 7, 10), C(25, 10, 14), C(104, 24, 40), C(255, 240, 242), C(184, 126, 136))
 -- HyperOS 4 "soft light glass" themes
 Yqantg.Themes.HyperOS = th(C(122, 172, 255), C(196, 142, 255), C(255, 255, 255), C(96, 116, 180), C(74, 112, 224), C(30, 40, 92),
     C(14, 18, 34), C(20, 26, 48), C(30, 38, 66), C(42, 52, 86), C(120, 140, 200), C(244, 247, 255), C(152, 166, 204))
@@ -407,7 +410,7 @@ Yqantg.Themes["HyperOS Rose"] = th(C(255, 134, 184), C(255, 178, 130), C(255, 25
 Yqantg.Themes["HyperOS Mint"] = th(C(112, 236, 204), C(112, 190, 255), C(255, 255, 255), C(90, 160, 150), C(52, 190, 160), C(18, 64, 70),
     C(10, 22, 26), C(14, 32, 38), C(22, 46, 54), C(32, 62, 72), C(100, 170, 170), C(240, 255, 252), C(140, 186, 184))
 -- order shown in Settings > THEME (themes added later by you are appended alphabetically)
-Yqantg.ThemeOrder = { "Luxe", "HyperOS", "HyperOS Rose", "HyperOS Mint", "Kurenai", "Shinobi", "Raiden", "Oni", "Onyx", "Steel", "Obsidian", "Eclipse", "Graphite", "Crimson", "Ocean", "Emerald", "Violet", "Sunset", "Sakura", "Gold", "Cyber", "Midnight", "Mint" }
+Yqantg.ThemeOrder = { "Black Crimson", "Luxe", "HyperOS", "HyperOS Rose", "HyperOS Mint", "Kurenai", "Shinobi", "Raiden", "Oni", "Onyx", "Steel", "Obsidian", "Eclipse", "Graphite", "Crimson", "Ocean", "Emerald", "Violet", "Sunset", "Sakura", "Gold", "Cyber", "Midnight", "Mint" }
 
 -- status = shades of white / grey (the icons tell them apart)
 local Status = {
@@ -552,7 +555,7 @@ function Yqantg:_syncScrim(on)
     if not self._scrim or not self._scrim.Parent then
         local sc = Instance.new("TextButton")
         sc.Name = "YqantgScrim"; sc.Text = ""; sc.AutoButtonColor = false; sc.BorderSizePixel = 0
-        sc.BackgroundColor3 = Color3.new(0, 0, 0); sc.BackgroundTransparency = 1
+        sc.BackgroundColor3 = Color3.fromRGB(10, 0, 3); sc.BackgroundTransparency = 1
         sc.AnchorPoint = Vector2.new(0, 0); sc.Position = UDim2.new(0, 0, 0, -120); sc.Size = UDim2.new(1, 0, 1, 240)
         sc.ZIndex = 0; sc.Active = false; sc.Visible = false
         sc.Parent = gui
@@ -883,6 +886,13 @@ function FX.typeText(lbl, delay)
     end)
 end
 
+-- heartbeat curve 0..1 (lub-dub, ~48 bpm): drives the blood mist, status dots and anything that should "breathe"
+function FX.beat(t)
+    local p = (t % 1.25) / 1.25
+    local a, b = (p - 0.08) * 22, (p - 0.27) * 20
+    return math.min(1, math.exp(-a * a) + 0.55 * math.exp(-b * b))
+end
+
 -- little spark burst (toggle ON, success moments): n dots fly out of (ox, oy) in the host's own pixels and fade
 function FX.sparks(host, ox, oy, n, spread)
     if not (host and host.Parent) then return end
@@ -1143,7 +1153,7 @@ local function glowStroke(p, thick, speed, tr, opt)
 end
 
 ----------------------------------------------------------------------
--- Liquid Glass - matte gray (frosted, never white)
+-- Liquid Glass - Black Crimson (smoky wine glass, blood-red rim light, never white)
 -- The whole look is driven by Yqantg.Glass, so it can be tuned from one place:
 --   Tint  = colour of the frost            Hi   = light that catches the top edge (soft gray)
 --   Lo    = depth at the bottom            Edge = refraction rim
@@ -1152,12 +1162,12 @@ end
 ----------------------------------------------------------------------
 do
     local def = {
-        Tint  = Color3.fromRGB(78, 80, 88),
-        Hi    = Color3.fromRGB(160, 162, 170),
-        Lo    = Color3.fromRGB(10, 10, 13),
-        Edge  = Color3.fromRGB(146, 148, 156),
-        Gloss = 0.45,
-        Body  = 0.34,
+        Tint  = Color3.fromRGB(54, 13, 21),
+        Hi    = Color3.fromRGB(150, 36, 54),
+        Lo    = Color3.fromRGB(7, 0, 2),
+        Edge  = Color3.fromRGB(196, 48, 70),
+        Gloss = 0.4,
+        Body  = 0.42,
         Veil  = 0.9,
     }
     Yqantg.Glass = Yqantg.Glass or {}
@@ -1284,7 +1294,7 @@ local function ripple(host, x, scaleObj, alpha)
     local d = math.max(w, h) * 2.8
     local r = create("Frame", {
         AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(rx, h / 2), Size = UDim2.fromOffset(0, 0),
-        BackgroundColor3 = WHITE, BackgroundTransparency = alpha or 0.75, BorderSizePixel = 0, ZIndex = 2, Parent = host,
+        BackgroundColor3 = resolve("Accent"):Lerp(WHITE, 0.3), BackgroundTransparency = alpha or 0.75, BorderSizePixel = 0, ZIndex = 2, Parent = host,
     })
     corner(r, 500)
     tween(r, 0.55, { Size = UDim2.fromOffset(d, d), BackgroundTransparency = 1 }, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
@@ -1419,11 +1429,11 @@ end
 function Yqantg:_buildTip(g)
     local tip = create("CanvasGroup", {
         Name = "Tooltip", AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.fromOffset(0, 0),
-        BackgroundColor3 = Color3.fromRGB(14, 14, 16), BorderSizePixel = 0, GroupTransparency = 1,
+        BackgroundColor3 = Color3.fromRGB(14, 4, 7), BorderSizePixel = 0, GroupTransparency = 1,
         Visible = false, ZIndex = 180, Parent = g,
     })
     create("UICorner", { CornerRadius = UDim.new(0, 7), Parent = tip })
-    create("UIStroke", { Thickness = 1, Color = Color3.fromRGB(90, 90, 98), Transparency = 0.3, Parent = tip })
+    create("UIStroke", { Thickness = 1, Color = Color3.fromRGB(160, 38, 58), Transparency = 0.25, Parent = tip })
     create("UIPadding", { PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 5), PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9), Parent = tip })
     local lbl = create("TextLabel", {
         BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.fromOffset(0, 0),
@@ -1534,7 +1544,7 @@ function Yqantg:Notify(o)
         Position = UDim2.fromOffset(56, 10), Size = UDim2.fromOffset(6, 6), BackgroundColor3 = st[1], BorderSizePixel = 0, Parent = card,
     })
     create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = tagDot })
-    animate(tagDot, function(t) tagDot.BackgroundTransparency = 0.5 - 0.5 * math.sin(t * 4) * 0.5 - 0.2 end)
+    animate(tagDot, function(t) tagDot.BackgroundTransparency = math.clamp(0.6 - 0.55 * FX.beat(t), 0, 1) end)
     local tag = create("TextLabel", {
         BackgroundTransparency = 1, Position = UDim2.fromOffset(67, 7), Size = UDim2.new(1, -120, 0, 12),
         Text = st[3], TextColor3 = st[1], TextSize = 9, Font = Enum.Font.GothamBold,
@@ -1548,19 +1558,19 @@ function Yqantg:Notify(o)
     })
     local body = create("TextLabel", {
         BackgroundTransparency = 1, Position = UDim2.fromOffset(56, 38), Size = UDim2.new(1, -66, 0, 14),
-        Text = o.Content or "", TextColor3 = Color3.fromRGB(150, 150, 158), TextSize = 11,
+        Text = o.Content or "", TextColor3 = Color3.fromRGB(184, 128, 138), TextSize = 11,
         Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
         TextTruncate = Enum.TextTruncate.AtEnd, Parent = card,
     })
     local clock = create("TextLabel", {
         BackgroundTransparency = 1, Position = UDim2.new(1, -62, 0, 7), Size = UDim2.fromOffset(34, 12),
-        Text = os.date("%H:%M"), TextColor3 = Color3.fromRGB(110, 110, 118), TextSize = 10,
+        Text = os.date("%H:%M"), TextColor3 = Color3.fromRGB(150, 84, 98), TextSize = 10,
         Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Right, Parent = card,
     })
 
     local close = create("TextButton", {
         BackgroundTransparency = 1, Position = UDim2.new(1, -24, 0, 4), Size = UDim2.fromOffset(20, 18),
-        Text = "X", TextColor3 = Color3.fromRGB(150, 150, 158), TextSize = 11, Font = Enum.Font.GothamBold, Parent = card,
+        Text = "X", TextColor3 = Color3.fromRGB(196, 110, 124), TextSize = 11, Font = Enum.Font.GothamBold, Parent = card,
     })
 
     local bar = create("Frame", {
@@ -1599,14 +1609,14 @@ function Yqantg:Notify(o)
         })
         for idx, bInfo in ipairs(o.Buttons) do
             local b = create("TextButton", {
-                Size = UDim2.new(0, 72, 1, 0), BackgroundColor3 = Color3.fromRGB(30, 30, 34),
+                Size = UDim2.new(0, 72, 1, 0), BackgroundColor3 = Color3.fromRGB(38, 10, 16),
                 Text = bInfo.Text or "Button", TextSize = 10, Font = Enum.Font.GothamBold,
                 TextColor3 = WHITE, AutoButtonColor = false, LayoutOrder = idx, Parent = btnHolder,
             })
             corner(b, 6)
-            create("UIStroke", { Thickness = 1, Color = Color3.fromRGB(90, 90, 98), Transparency = 0.3, Parent = b })
-            b.MouseEnter:Connect(function() tween(b, 0.15, { BackgroundColor3 = Color3.fromRGB(52, 52, 58) }) end)
-            b.MouseLeave:Connect(function() tween(b, 0.15, { BackgroundColor3 = Color3.fromRGB(30, 30, 34) }) end)
+            create("UIStroke", { Thickness = 1, Color = Color3.fromRGB(150, 36, 56), Transparency = 0.3, Parent = b })
+            b.MouseEnter:Connect(function() tween(b, 0.15, { BackgroundColor3 = Color3.fromRGB(92, 18, 32) }) end)
+            b.MouseLeave:Connect(function() tween(b, 0.15, { BackgroundColor3 = Color3.fromRGB(38, 10, 16) }) end)
             b.MouseButton1Click:Connect(function()
                 Yqantg:_sfx("Click")
                 if bInfo.Callback then task.spawn(bInfo.Callback) end
@@ -1663,19 +1673,19 @@ local function playIntro(self)
     Compat.mountGui(g)
     local TextService = svc("TextService")
 
-    -- ===== BLACK FLASH (blue) ============================================================
+    -- ===== BLACK FLASH (crimson) ============================================================
     -- dark void -> cracking black lightning with blue edges -> the title is slammed in with a
     -- white/blue impact flash, shockwaves, sparks and screen shake -> loading -> final strike
     -- and a diagonal slash splits the screen open.   (tap / click after 1 s = skip)
     local TITLE = "YQANTG"
     local SUBTITLE = "Yqantg Library V" .. tostring(self.Version)
-    local STEPS = { "igniting black flash", "condensing cursed energy", "building interface", "syncing assets", "ready" }
+    local STEPS = { "igniting crimson flash", "condensing cursed blood", "building interface", "syncing assets", "ready" }
     local LOAD = 2.1                                  -- seconds of the loading phase
     local CY = -64                                    -- emblem centre (offset from middle of stage)
-    -- palette "Blackflash Blue": electric blue + ice blue over black / white (light and dark shades)
-    local CA, CB = Color3.fromRGB(36, 112, 255), Color3.fromRGB(92, 196, 255)          -- electric blue, ice blue
-    local ICE = Color3.fromRGB(200, 228, 255)                                           -- light tint
-    local DEEP, BLK = Color3.fromRGB(4, 30, 96), Color3.fromRGB(2, 4, 12)              -- deep blue, near-black
+    -- palette "Blackflash Crimson": blood red + bright rose over black / white (light and dark shades)
+    local CA, CB = Color3.fromRGB(222, 24, 52), Color3.fromRGB(255, 92, 104)           -- blood crimson, bright rose
+    local ICE = Color3.fromRGB(255, 208, 212)                                           -- light tint
+    local DEEP, BLK = Color3.fromRGB(72, 0, 14), Color3.fromRGB(7, 1, 3)               -- wine, near-black
     local FINAL_STRIKE = false                       -- true = bring back the big bolts / shake before the slash
     local function pick() return math.random() < 0.5 and CA or CB end
 
@@ -1756,7 +1766,7 @@ local function playIntro(self)
                 Position = UDim2.fromScale(0, top and 0 or .5), Size = UDim2.fromScale(1, .5), BackgroundColor3 = WHITE,
                 BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 200, Parent = curtain,
             })
-            create("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(2, 4, 10), Color3.fromRGB(3, 9, 30)), Rotation = top and 90 or -90, Parent = f })
+            create("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(7, 1, 3), Color3.fromRGB(32, 2, 10)), Rotation = top and 90 or -90, Parent = f })
             return f
         end
         local topH, botH = half(true), half(false)
@@ -2019,11 +2029,11 @@ local function playIntro(self)
         end
         local sub = create("TextLabel", {
             AnchorPoint = Vector2.new(.5, 0), Position = px(0, 100), Size = UDim2.fromOffset(460, 14), BackgroundTransparency = 1, Text = SUBTITLE,
-            TextSize = 10, Font = Enum.Font.GothamBold, TextColor3 = Color3.fromRGB(124, 196, 255), TextTransparency = 1, ZIndex = 12, Parent = stage,
+            TextSize = 10, Font = Enum.Font.GothamBold, TextColor3 = Color3.fromRGB(255, 112, 124), TextTransparency = 1, ZIndex = 12, Parent = stage,
         })
         local stepL = create("TextLabel", {
             AnchorPoint = Vector2.new(.5, 0), Position = px(0, 126), Size = UDim2.fromOffset(320, 14), BackgroundTransparency = 1, Text = "",
-            TextSize = 11, Font = Enum.Font.Code, TextColor3 = Color3.fromRGB(200, 226, 255), ZIndex = 12, Parent = stage,
+            TextSize = 11, Font = Enum.Font.Code, TextColor3 = Color3.fromRGB(255, 206, 212), ZIndex = 12, Parent = stage,
         })
         local barBg = create("Frame", { AnchorPoint = Vector2.new(.5, 0), Position = px(0, 150), Size = UDim2.fromOffset(240, 3), BackgroundColor3 = CA, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 12, Parent = stage })
         local barFill = create("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 13, Parent = barBg })
@@ -2032,7 +2042,7 @@ local function playIntro(self)
         create("UIStroke", { Thickness = 2, Color = CA, Parent = barHead })
         local pct = create("TextLabel", {
             AnchorPoint = Vector2.new(.5, 0), Position = px(0, 160), Size = UDim2.fromOffset(240, 14), BackgroundTransparency = 1, Text = "0%",
-            TextSize = 11, Font = Enum.Font.GothamBold, TextColor3 = Color3.fromRGB(124, 196, 255), TextTransparency = 1, ZIndex = 12, Parent = stage,
+            TextSize = 11, Font = Enum.Font.GothamBold, TextColor3 = Color3.fromRGB(255, 112, 124), TextTransparency = 1, ZIndex = 12, Parent = stage,
         })
         local skipL = create("TextLabel", {
             AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, 1, -16), Size = UDim2.fromOffset(200, 12), BackgroundTransparency = 1,
@@ -5193,6 +5203,18 @@ function Yqantg:CreateWindow(cfg)
         glow.Transparency = math.clamp(0.1 + math.sin(t * 3.5) * 0.15, 0, 0.5)   -- neon breathing
     end, vgate)
 
+    -- blood mist: a wine-red haze rising from the bottom edge that throbs with a slow heartbeat  (off: Yqantg.Mist = false)
+    if Yqantg.Mist ~= false then
+        local mist = create("Frame", {
+            Name = "Mist", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 0.5,
+            BorderSizePixel = 0, ZIndex = 1, Active = false, Parent = Main,
+        })
+        gradient(mist, "AccentGrad", NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.45, 1), NumberSequenceKeypoint.new(1, 0.72),
+        })).Rotation = 90
+        animate(mist, function(t) mist.BackgroundTransparency = math.clamp(0.5 - 0.5 * FX.beat(t), 0, 1) end, vgate)
+    end
+
     ------------------------------------------------ OUTER HUD (lives OUTSIDE the window frame)
     -- corner brackets · title plate on top · status tag below · two anime photo stacks
     -- (boy on the left, girl on the right) · drifting sparks in the margins.
@@ -5418,16 +5440,16 @@ function Yqantg:CreateWindow(cfg)
         local c = Window._cards and Window._cards[side == "Right" and "R" or (side == "Left" and "L" or side)]
         if c and asset then c.setImage(asset) end
     end
-    function Window._flash()   -- blue / green "black flash" pulse when the window opens
+    function Window._flash()   -- crimson "black flash" pulse when the window opens
         if not decor or not decor.Parent then return end
         pcall(function()
             local ring = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(60, 60), BackgroundTransparency = 1, ZIndex = 0, Parent = decor })
             corner(ring, 500)
-            local rs = create("UIStroke", { Thickness = 6, Color = Color3.fromRGB(58, 140, 255), Parent = ring })
+            local rs = create("UIStroke", { Thickness = 6, Color = Color3.fromRGB(236, 28, 58), Parent = ring })
             tween(ring, 0.8, { Size = UDim2.fromOffset(980, 980) }, Enum.EasingStyle.Quint)
             tween(rs, 0.8, { Transparency = 1, Thickness = 0.5 })
             for i = 1, 2 do
-                local sl = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(0, 3), Rotation = i == 1 and -18 or 22, BackgroundColor3 = i == 1 and Color3.fromRGB(58, 140, 255) or Color3.fromRGB(46, 235, 140), BorderSizePixel = 0, ZIndex = 0, Parent = decor })
+                local sl = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(0, 3), Rotation = i == 1 and -18 or 22, BackgroundColor3 = i == 1 and Color3.fromRGB(236, 28, 58) or Color3.fromRGB(255, 110, 120), BorderSizePixel = 0, ZIndex = 0, Parent = decor })
                 tween(sl, 0.18, { Size = UDim2.fromOffset(900, 3) }, Enum.EasingStyle.Quint)
                 task.delay(0.12, function() tween(sl, 0.35, { BackgroundTransparency = 1 }) end)
                 task.delay(0.6, function() sl:Destroy() end)
@@ -5440,7 +5462,8 @@ function Yqantg:CreateWindow(cfg)
     end
     end
 
-    -- space-dust particles behind the content (fewer on touch devices)
+    -- crimson embers drifting up behind the content (fewer on touch devices).
+    -- off:  Yqantg.Embers = false   or   CreateWindow({ Dust = false })
     local dust
     function Window:EnableDustParticles(state)
         if state == false then
@@ -5453,26 +5476,28 @@ function Yqantg:CreateWindow(cfg)
             ZIndex = 1, ClipsDescendants = true, Parent = Main,
         })
         local list = {}
-        for i = 1, UserInputService.TouchEnabled and 8 or 18 do
-            local sz = math.random(2, 5)
+        for i = 1, UserInputService.TouchEnabled and 9 or 20 do
+            local sz = math.random(2, 4)
             local f = create("Frame", {
-                Size = UDim2.fromOffset(sz, sz), BackgroundColor3 = WHITE,
-                BackgroundTransparency = math.random(35, 75) / 100, BorderSizePixel = 0,
+                Size = UDim2.fromOffset(sz, sz), BackgroundColor3 = WHITE, BackgroundTransparency = 0.6, BorderSizePixel = 0,
                 Position = UDim2.fromScale(math.random(), math.random()), ZIndex = 1, Parent = holder,
             })
             corner(f, sz)
-            list[i] = { f = f, x = math.random(), y = math.random(), v = math.random(3, 10) / 1000, ph = math.random() * 6.28 }
+            bind(f, "BackgroundColor3", (i % 4 == 0) and "Glow1" or "Accent")
+            list[i] = { f = f, x = math.random(), y = math.random(), v = math.random(3, 9) / 1000, ph = math.random() * 6.28, fl = 2 + math.random() * 3 }
         end
         local h = animate(holder, function(t)
             for _, p in ipairs(list) do
                 p.y = p.y - p.v
                 if p.y < -0.02 then p.y = 1.02; p.x = math.random() end
-                p.f.Position = UDim2.fromScale(p.x + math.sin(t + p.ph) * 0.01, p.y)
+                p.f.Position = UDim2.fromScale(p.x + math.sin(t * 0.8 + p.ph) * 0.02, p.y)
+                -- flickers like a real ember and burns out as it rises
+                p.f.BackgroundTransparency = math.clamp(0.95 - math.clamp(p.y, 0, 1) * (0.7 - 0.25 * math.sin(t * p.fl + p.ph)), 0.2, 1)
             end
         end, vgate)
         dust = { holder = holder, h = h }
     end
-    if cfg.Dust then Window:EnableDustParticles() end
+    if cfg.Dust ~= false and Yqantg.Embers ~= false then Window:EnableDustParticles() end
 
     ------------------------------------------------ topbar
     local top = create("Frame", { Size = UDim2.new(1, 0, 0, TOP), BorderSizePixel = 0, Parent = Main })
@@ -5511,7 +5536,7 @@ function Yqantg:CreateWindow(cfg)
     local subDot = create("Frame", { Position = UDim2.fromOffset(52, 29), Size = UDim2.fromOffset(6, 6), BorderSizePixel = 0, Parent = top })
     create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = subDot })
     bind(subDot, "BackgroundColor3", "Accent")
-    animate(subDot, function(t) subDot.BackgroundTransparency = 0.5 - 0.5 * math.sin(t * 3) * 0.5 - 0.2 end, vgate)
+    animate(subDot, function(t) subDot.BackgroundTransparency = math.clamp(0.6 - 0.55 * FX.beat(t), 0, 1) end, vgate)
     -- never cut the header text: shrink the font a little until it fits (min 9 / 8), "..." only as a last resort
     local function fitHeader()
         for _, e in ipairs({ { title, 14, 9 }, { subtitle, 10, 8 } }) do
@@ -6827,10 +6852,10 @@ function Yqantg:CreateWindow(cfg)
         local black = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(OS + 6, OS + 6), BackgroundTransparency = 1, ZIndex = 49, Parent = orb })
         corner(black, 100)
         create("UIStroke", { Thickness = 3.5, Color = Color3.new(0, 0, 0), Transparency = 0.1, Parent = black })
-        -- palette: electric blue + green, with black / white in light and dark shades (independent of the theme)
-        local BF_BLUE, BF_BLUE_D = Color3.fromRGB(58, 140, 255), Color3.fromRGB(8, 40, 120)
-        local BF_GREEN, BF_GREEN_D = Color3.fromRGB(46, 235, 140), Color3.fromRGB(0, 96, 56)
-        local BF_ICE, BF_MINT, BF_BLACK = Color3.fromRGB(200, 230, 255), Color3.fromRGB(196, 255, 228), Color3.fromRGB(2, 6, 12)
+        -- palette: crimson + coral red, with black / white in light and dark shades (independent of the theme)
+        local BF_BLUE, BF_BLUE_D = Color3.fromRGB(236, 30, 60), Color3.fromRGB(96, 4, 22)       -- (names kept) crimson
+        local BF_GREEN, BF_GREEN_D = Color3.fromRGB(255, 104, 96), Color3.fromRGB(124, 14, 20)   -- coral red
+        local BF_ICE, BF_MINT, BF_BLACK = Color3.fromRGB(255, 206, 210), Color3.fromRGB(255, 150, 162), Color3.fromRGB(6, 0, 2)
         local BF_PAL = { BF_BLUE, BF_GREEN, BF_ICE, WHITE, BF_MINT }
         local function bfGrad(parent, c1, c2, d1, d2)      -- comet: bright head -> dark tail -> second colour -> back to the head
             return create("UIGradient", {
