@@ -1,83 +1,4 @@
---[[
-    ╔══════════════════════════════════════════════════╗
-    ║  Yqantg UI Library  ·  v2.0.0  ·  3D MONOCHROME   ║
-    ║  Layered depth · parallax · 3D keycaps · glass    ║
-    ╚══════════════════════════════════════════════════╝
 
-    NEW in 2.0 (3D edition)
-      • Window = real depth stack: slab layers + soft shadows + mouse parallax
-        + specular light that follows the cursor
-      • Full open / close choreography: rise + tilt + scale (Back easing),
-        staggered top-bar / tab / section pop-in, backdrop blur, sound cues
-      • Drag = window "lifts" off the surface, drop = bounce back
-      • 3D keycap buttons (extruded base, press-down, cursor parallax label)
-      • Rows lift toward the viewer on hover and tilt their lighting
-      • Tab pages slide in/out in depth with cascading section pop-in
-      • Resizable window (3D grip), animated settings panel
-      • Tooltips on every element (Tooltip = "text")
-      • New elements: ColorPicker, Progress, Segment
-      • Config: delete, auto-load, Color3 support
-      • Window:Close() (animated), Yqantg:SetDepth(0..1.5)
-
-    NEW in 2.1
-      • BlockInput: camera / game input is sunk while the pointer is over the UI
-        (no more dragging the screen / zooming when you touch the menu)
-      • Windows and the orb are clamped on-screen while dragging
-      • Backdrop blur is removed while the window is minimized ( - button )
-      • Notify icons + floating orb use random anime-girl images from the web
-        (override with Yqantg.Icons.Notify / Yqantg.Icons.Orb = id | url | {list})
-      • Window background image: Background = { Image = id|url|"anime", Transparency = 0..1 }
-        Window:SetBackground(img, transparency) / Window:SetBackgroundTransparency(t)
-
-    NEW in 2.2 (visual redesign — no animation / logic changes)
-      • (2.2 default theme was "Aurora"; replaced by "Onyx" in 2.6)
-      • (2.2 colour-coded status was replaced by black / grey / white shades in 2.6)
-      • Softer, rounder surfaces: 16px window, 12px cards, 10px rows / buttons, pill search + top buttons
-      • Quieter borders + flatter sheen so content stands out; taller top bar with more breathing room
-      • Tinted sidebar highlight with an accent pill, subtler section headers
-
-    NEW in 2.3 (compact layout)
-      • Tighter rhythm: 4px gaps between rows, single-line rows are 34px tall
-      • Toggle: switch on the left + live ON / OFF tag on the right
-      • Button: left-aligned label with a chevron, 34px tall
-      • Input: label left, field right on the same line (was stacked, 56px -> 34px)
-      • Slider / Range / Progress / Segment: shorter rows, same animations
-
-    NEW in 2.4 (responsive tab layout)
-      • Tabs auto-switch between 1 column (narrow window / phone) and 2 columns (wide window),
-        so labels and values are never cut off. Resize the window and it re-flows live.
-      • Force it per tab:  Window:AddTab({ Name = "Main", Columns = 1 | 2 })
-      • Section headers show an item-count badge
-
-    NEW in 2.6 (monochrome palette)
-      • Default theme "Onyx": ink black -> graphite -> silver -> soft white, with a white -> silver
-        metallic gradient on every accent (toggles, sliders, tabs, title, glow)
-      • "Steel": cooler gunmetal variant.  Colour themes are still in Settings > THEME.
-      • Status, console, chips, lock and brand cards are all black / grey / white now
-
-    NEW in 2.7 (tile layout)
-      • Consecutive Toggles (or consecutive Buttons) now sit 2-up on one row as tiles.
-        A lone toggle / button stays full width; any other element in between starts a new row.
-      • Toggle tile: name on the left, switch on the right.
-      • Off for everything:  Yqantg.Tiles = false     Off for one section:  AddSection({ Tiles = false })
-      • Tabs go 2-column only when really wide (so tiles keep enough room)
-
-    NEW in 2.8 (boot intro)
-      • Cinematic intro (circular progress ring, letter reveal, curtain open) is built into the
-        library and plays automatically on load. It cannot be skipped or removed from scripts.
-
-    FIX in 2.5
-      • Auto-load now actually runs: the config chosen with "Set as auto-load" is applied
-        automatically ~1s after your script finishes creating its elements (once per session).
-        Disable with  Yqantg.AutoLoad = false  and call Yqantg:LoadAuto() yourself if you prefer.
-      • Color pickers save / restore their alpha too
-      • Saving a config selects it in the list, so "Set as auto-load" works right away
-      • A broken value in a config file can no longer stop the rest from loading
-
-    Usage: see example.lua
-]]
-
--- optional executor APIs are always nil-checked: the library runs from UNC 0% upward
 local function svc(name)
     local s = game:GetService(name)
     if cloneref then
@@ -95,6 +16,8 @@ local CoreGui          = svc("CoreGui")
 local HttpService      = svc("HttpService")
 local Lighting         = svc("Lighting")
 local ContextActionService = svc("ContextActionService")
+local LogService       = svc("LogService")
+local ScriptContext    = svc("ScriptContext")
 
 
 if not game:IsLoaded() then pcall(function() game.Loaded:Wait() end) end
@@ -281,7 +204,7 @@ do
 end
 
 local Yqantg = {
-    Version      = "2.2.0",
+    Version      = "3.0.0",
     Depth        = 1,        -- 3D intensity (0 = flat, 1 = default, 1.5 = max)
     Parallax     = true,     -- window follows cursor with depth
     BlurEnabled  = true,     -- backdrop blur while a window is open
@@ -291,14 +214,29 @@ local Yqantg = {
     Tiles        = true,     -- consecutive toggles / buttons share a row (2-up tiles)
     AutoLoad     = true,     -- apply the saved auto-load config once the script has built its UI
     BlockInput   = true,     -- sink camera / game input while the pointer is over the UI
+    Decor        = true,     -- outer HUD (photo cards / brackets / sparks outside the window)
+    AnimeGender  = "Both",   -- "Both" | "Girl" | "Boy" | "Flower" | "Space" | "Scenery" | "City" | "Mix"
+    AnimeCustom  = { Girl = {}, Boy = {}, Flower = {}, Space = {}, Scenery = {}, City = {} },  -- your own pictures (rbxassetid / url)
+    GalleryRotate   = true,  -- outer photo cards swap pictures by themselves
+    GalleryInterval = 30,    -- seconds between swaps
+    ConfigPerGame   = false, -- true = profiles are stored per PlaceId
     AnimeIcons   = true,     -- random anime-girl images for notify icons / orb (needs writefile + getcustomasset)
     Icons        = {},       -- Icons.Notify / Icons.Orb = id | url | {list} | false (off) ; nil = random anime
     ImageFolder  = "YqantgUI/img",
     SoundIds     = { Click = "rbxassetid://6895079853" },  -- swap for your own ids
+    IntroSounds  = {                                       -- Black Flash intro (swap for your own ids; set a key to false to mute it)
+        Crack   = "rbxasset://sounds/swordslash.wav",           -- lightning cracking (strikes + ambient)
+        Impact  = "rbxasset://sounds/impact_explosion_03.mp3",  -- the big boom when the title slams in / final strike
+        Shard   = "rbxasset://sounds/electronicpingshort.wav",  -- tiny pitched-up pings = glass shards raining down
+        Slash   = "rbxasset://sounds/swordslash.wav",           -- the diagonal slash that splits the screen
+    },
     Flags        = {},
     Options      = {},
     Windows      = {},
-    CurrentTheme = "Onyx",
+    CurrentTheme = "Luxe",
+    Style        = "Float",   -- "Float" (no frame, luxe) | "HyperOS" (soft light glass islands) | "Classic" (old neon look)
+    TapOutsideToClose = false,
+    Island       = true,      -- Dynamic Island pill at the top of the screen
     ConfigFolder = "YqantgUI",
     _themed  = {},
     _refresh = {},
@@ -445,8 +383,31 @@ Yqantg.Themes = {
         SubText= Color3.fromRGB(124, 168, 164),
     },
 }
+local function th(a, a2, g1, g2, b1, b2, bg, side, panel, el, st, tx, sub)
+    return { Accent = a, Accent2 = a2, Glow1 = g1, Glow2 = g2, Btn1 = b1, Btn2 = b2, Bg = bg, Side = side,
+             Panel = panel, Element = el, Stroke = st, Text = tx, SubText = sub }
+end
+local C = Color3.fromRGB
+Yqantg.Themes.Kurenai = th(C(255, 72, 140), C(150, 70, 255), C(255, 100, 170), C(22, 0, 14), C(170, 30, 90), C(28, 8, 20),
+    C(8, 6, 12), C(13, 9, 18), C(19, 13, 26), C(28, 19, 38), C(84, 42, 98), C(252, 240, 248), C(166, 138, 176))
+Yqantg.Themes.Shinobi = th(C(56, 225, 255), C(88, 110, 255), C(100, 240, 255), C(0, 10, 24), C(20, 90, 150), C(6, 14, 30),
+    C(5, 8, 14), C(9, 13, 22), C(13, 19, 31), C(19, 28, 44), C(34, 74, 116), C(234, 248, 255), C(120, 152, 180))
+Yqantg.Themes.Raiden = th(C(186, 104, 255), C(255, 214, 90), C(215, 150, 255), C(14, 4, 26), C(100, 50, 170), C(18, 10, 32),
+    C(8, 5, 14), C(13, 9, 21), C(19, 14, 30), C(27, 20, 42), C(76, 52, 110), C(246, 240, 255), C(150, 134, 176))
+Yqantg.Themes.Oni = th(C(255, 62, 62), C(255, 150, 40), C(255, 110, 70), C(26, 2, 2), C(160, 28, 28), C(26, 8, 8),
+    C(9, 5, 5), C(15, 8, 8), C(22, 12, 12), C(32, 18, 18), C(96, 44, 40), C(255, 242, 238), C(176, 140, 134))
+-- Luxe: black glass + champagne gold
+Yqantg.Themes.Luxe = th(C(236, 206, 150), C(184, 144, 84), C(255, 240, 206), C(112, 86, 42), C(122, 94, 46), C(30, 24, 12),
+    C(8, 8, 10), C(12, 12, 14), C(16, 16, 19), C(22, 22, 26), C(160, 130, 76), C(250, 246, 238), C(164, 156, 142))
+-- HyperOS 4 "soft light glass" themes
+Yqantg.Themes.HyperOS = th(C(122, 172, 255), C(196, 142, 255), C(255, 255, 255), C(96, 116, 180), C(74, 112, 224), C(30, 40, 92),
+    C(14, 18, 34), C(20, 26, 48), C(30, 38, 66), C(42, 52, 86), C(120, 140, 200), C(244, 247, 255), C(152, 166, 204))
+Yqantg.Themes["HyperOS Rose"] = th(C(255, 134, 184), C(255, 178, 130), C(255, 255, 255), C(170, 100, 140), C(224, 84, 140), C(80, 28, 56),
+    C(26, 14, 24), C(36, 20, 34), C(50, 30, 48), C(66, 42, 64), C(190, 130, 168), C(255, 244, 250), C(196, 156, 184))
+Yqantg.Themes["HyperOS Mint"] = th(C(112, 236, 204), C(112, 190, 255), C(255, 255, 255), C(90, 160, 150), C(52, 190, 160), C(18, 64, 70),
+    C(10, 22, 26), C(14, 32, 38), C(22, 46, 54), C(32, 62, 72), C(100, 170, 170), C(240, 255, 252), C(140, 186, 184))
 -- order shown in Settings > THEME (themes added later by you are appended alphabetically)
-Yqantg.ThemeOrder = { "Onyx", "Steel", "Obsidian", "Eclipse", "Graphite", "Crimson", "Ocean", "Emerald", "Violet", "Sunset", "Sakura", "Gold", "Cyber", "Midnight", "Mint" }
+Yqantg.ThemeOrder = { "Luxe", "HyperOS", "HyperOS Rose", "HyperOS Mint", "Kurenai", "Shinobi", "Raiden", "Oni", "Onyx", "Steel", "Obsidian", "Eclipse", "Graphite", "Crimson", "Ocean", "Emerald", "Violet", "Sunset", "Sakura", "Gold", "Cyber", "Midnight", "Mint" }
 
 -- status = shades of white / grey (the icons tell them apart)
 local Status = {
@@ -507,9 +468,20 @@ local function onTheme(fn)
 end
 
 local function tween(o, t, p, style, dir)
+    -- the text path no longer lives in CanvasGroups (they rasterise the UI to a low-res texture = blurry text);
+    -- GroupTransparency only exists on a CanvasGroup, so it is dropped for plain frames
+    if p.GroupTransparency ~= nil and not o:IsA("CanvasGroup") then
+        local q = {}
+        for k2, v2 in pairs(p) do if k2 ~= "GroupTransparency" then q[k2] = v2 end end
+        p = q
+    end
     local tw = TweenService:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out), p)
     tw:Play()
     return tw
+end
+
+local function gt(o, v)          -- set GroupTransparency only where it exists
+    if o:IsA("CanvasGroup") then o.GroupTransparency = v end
 end
 
 local function connect(signal, fn)
@@ -568,7 +540,43 @@ function Yqantg:_syncBlur()
     for _, w in ipairs(self.Windows) do
         if w.Visible and not w.Minimized then on = true; break end
     end
-    self:_blur(on and 14 or 0)
+    self:_blur(on and (self.Style == "Float" and 22 or 14) or 0)
+    if self._syncScrim then self:_syncScrim(on) end
+end
+
+-- Float style: full-screen dim layer. It is an Active button, so touches / swipes that start outside
+-- the menu land on it (not on the camera), plus the global input sink while it is up.
+function Yqantg:_syncScrim(on)
+    local want = on and self.Style == "Float"
+    local gui = self:_ensureGui()
+    if not self._scrim or not self._scrim.Parent then
+        local sc = Instance.new("TextButton")
+        sc.Name = "YqantgScrim"; sc.Text = ""; sc.AutoButtonColor = false; sc.BorderSizePixel = 0
+        sc.BackgroundColor3 = Color3.new(0, 0, 0); sc.BackgroundTransparency = 1
+        sc.AnchorPoint = Vector2.new(0, 0); sc.Position = UDim2.new(0, 0, 0, -120); sc.Size = UDim2.new(1, 0, 1, 240)
+        sc.ZIndex = 0; sc.Active = false; sc.Visible = false
+        sc.Parent = gui
+        sc.MouseButton1Click:Connect(function()
+            if self.TapOutsideToClose then
+                for _, w in ipairs(self.Windows) do
+                    if w.Visible and not w.Minimized and w.Close then w:Close() end
+                end
+            end
+        end)
+        self._scrim = sc
+    end
+    local sc = self._scrim
+    self._scrimTok = (self._scrimTok or 0) + 1
+    local my = self._scrimTok
+    if want then
+        sc.Visible = true; sc.Active = true
+        tween(sc, 0.35, { BackgroundTransparency = 0.4 }, Enum.EasingStyle.Quad)
+    else
+        sc.Active = false
+        tween(sc, 0.3, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
+        task.delay(0.32, function() if self._scrimTok == my and sc.Parent then sc.Visible = false end end)
+    end
+    self:_lock("scrim", want)
 end
 
 -- input sink: while any lock is held, camera / game actions don't receive the input
@@ -610,15 +618,96 @@ function Yqantg:_download(url)
     if ok and asset then imgCache[url] = asset; return asset end
 end
 
-local ANIME_APIS = {
-    { "https://api.waifu.pics/sfw/waifu", function(j) return j.url end },
-    { "https://nekos.best/api/v2/waifu", function(j) return j.results and j.results[1] and j.results[1].url end },
+-- ===== anime pool: GIRL / BOY / FLOWER / SPACE / SCENERY / CITY / MIX ================
+-- Yqantg.AnimeGender = "Both" (girl+boy) | "Girl" | "Boy" | "Flower" | "Space" | "Scenery" | "City" | "Mix"
+--   filters notify icons / orb / backgrounds / outer photo cards
+-- Yqantg.AnimeCustom = { Girl = {id|url}, Boy = {...}, Flower = {...}, Space = {...}, Scenery = {...}, City = {...} }
+--   your own pictures (rbxassetid / numeric ids work on every executor, urls need writefile + getcustomasset)
+local function nb(j) return j.results and j.results[1] and j.results[1].url end
+local function wp(j) return j.url end
+local function wh(j)   -- wallhaven (SFW only)
+    local d = j.data
+    if type(d) ~= "table" or #d == 0 then return nil end
+    local e = d[math.random(#d)]
+    return (e.thumbs and e.thumbs.large) or e.path
+end
+local function nasa(j) local e = j[1]; return e and e.media_type == "image" and e.url or nil end
+local function WH(q) return { "https://wallhaven.cc/api/v1/search?q=" .. q .. "&categories=010&purity=100&sorting=random", wh } end
+local function RAW(u) return { u, false } end   -- the url itself is the picture
+local ANIME_SRC = {
+    Girl = {
+        { "https://api.waifu.pics/sfw/waifu", wp }, { "https://api.waifu.pics/sfw/shinobu", wp },
+        { "https://api.waifu.pics/sfw/megumin", wp }, { "https://api.waifu.pics/sfw/neko", wp },
+        { "https://nekos.best/api/v2/waifu", nb }, { "https://nekos.best/api/v2/neko", nb },
+        { "https://nekos.best/api/v2/kitsune", nb }, WH("anime+girl"),
+    },
+    Boy = {
+        { "https://nekos.best/api/v2/husbando", nb }, WH("anime+boy"), WH("anime+guy"), WH("anime+boy+cool"),
+    },
+    Flower = {
+        WH("anime+flowers"), WH("anime+sakura"), WH("anime+flower+field"), WH("anime+cherry+blossom"),
+        RAW("https://loremflickr.com/720/960/flower"),
+    },
+    Space = {
+        WH("anime+galaxy"), WH("anime+space+stars"), WH("anime+night+sky"), WH("anime+nebula"),
+        { "https://api.nasa.gov/planetary/apod?api_key=DEMO_KEY&count=1", nasa },
+        RAW("https://loremflickr.com/720/960/galaxy"),
+    },
+    Scenery = {
+        WH("anime+scenery"), WH("anime+landscape"), WH("anime+mountain+lake"), WH("anime+sunset"),
+    },
+    City = {
+        WH("anime+city+night"), WH("cyberpunk+anime+city"), WH("anime+neon"), WH("anime+tokyo"),
+    },
 }
-function Yqantg:_randomAnime()
+local CAT_LIST = { "Girl", "Boy", "Flower", "Space", "Scenery", "City" }
+local CAT_LOWER = { mix = "Mix", both = "Both" }
+for _, n in ipairs(CAT_LIST) do CAT_LOWER[n:lower()] = n end
+
+local function resolveGender(self, g)
+    if g and ANIME_SRC[g] then return g end
+    if g == "Mix" then return CAT_LIST[math.random(#CAT_LIST)] end
+    local pref = self.AnimeGender
+    if pref and ANIME_SRC[pref] then return pref end
+    if pref == "Mix" then return CAT_LIST[math.random(#CAT_LIST)] end
+    return (math.random() < 0.5) and "Girl" or "Boy"
+end
+
+local function isDirectId(v)
+    return type(v) == "number" or (type(v) == "string" and (v:match("^%d+$") or v:match("^rbxassetid://")))
+end
+
+-- a custom picture that needs no download (numeric id / rbxassetid)
+local function directCustom(self, g)
+    local list = self.AnimeCustom and self.AnimeCustom[g]
+    if type(list) ~= "table" then return nil end
+    local ids = {}
+    for _, v in ipairs(list) do if isDirectId(v) then ids[#ids + 1] = v end end
+    if #ids == 0 then return nil end
+    local v = ids[math.random(#ids)]
+    if type(v) == "number" or v:match("^%d+$") then return "rbxassetid://" .. v end
+    return v
+end
+
+function Yqantg:_randomAnime(gender)
+    local g = resolveGender(self, gender)
+    local custom = self.AnimeCustom and self.AnimeCustom[g]
+    if type(custom) == "table" and #custom > 0 and math.random() < 0.5 then
+        local url = tostring(custom[math.random(#custom)])
+        if url:match("^https?://") then
+            local a = self:_download(url)
+            if a then return a, g end
+        end
+    end
+    local list = ANIME_SRC[g]
     for _ = 1, 6 do
         if self._unloaded then return nil end
-        local api = ANIME_APIS[math.random(#ANIME_APIS)]
-        local raw = httpGet(api[1])
+        local api = list[math.random(#list)]
+        if api[2] == false then
+            local a = self:_download(api[1] .. "?random=" .. math.random(1, 1000000000))
+            if a then return a, g end
+        end
+        local raw = api[2] and httpGet(api[1])
         if raw then
             local ok, j = pcall(HttpService.JSONDecode, HttpService, raw)
             local url = ok and type(j) == "table" and api[2](j)
@@ -626,45 +715,77 @@ function Yqantg:_randomAnime()
                 local l = url:lower()
                 if not l:find("%.gif") and not l:find("%.webp") then   -- Roblox can't show those
                     local a = self:_download(url)
-                    if a then return a end
+                    if a then return a, g end
                 end
             end
         end
     end
 end
 
-function Yqantg:_warmPool(n)
+function Yqantg:_warmPool(n, gender)
     if self._warming or not self.AnimeIcons or not Compat.canAssets then return end
     self._warming = true
     self._pool = self._pool or {}
+    self._waiters = self._waiters or {}
     task.spawn(function()
-        for _ = 1, n do
+        local got = 0
+        for i = 1, n do
             if self._unloaded then break end
-            local a = self:_randomAnime()
+            local g = gender
+            if not g then
+                local pref = self.AnimeGender
+                if pref and ANIME_SRC[pref] then g = pref
+                elseif pref == "Mix" then g = CAT_LIST[math.random(#CAT_LIST)]
+                else g = (i % 2 == 1) and "Girl" or "Boy" end
+            end
+            local a = self:_randomAnime(g)
             if a then
-                table.insert(self._pool, a)
-                local w = self._waiters or {}
-                self._waiters = {}
-                for _, cb in ipairs(w) do pcall(cb, self._pool[math.random(#self._pool)]) end
+                got = got + 1
+                self._pool[g] = self._pool[g] or {}
+                local pool = self._pool[g]
+                table.insert(pool, a)
+                if #pool > 24 then table.remove(pool, 1) end
+                local w = self._waiters[g] or {}
+                self._waiters[g] = {}
+                for _, cb in ipairs(w) do pcall(cb, pool[math.random(#pool)]) end
             end
         end
         self._warming = false
+        self._warmFail = (got == 0) and ((self._warmFail or 0) + 1) or 0
+        if not self._unloaded and (self._warmFail or 0) < 3 then
+            for g2, w in pairs(self._waiters) do
+                if #w > 0 then self:_warmPool(2, g2); break end
+            end
+        end
     end)
 end
 
-local function pickAnime(self, cb)
-    if self._pool and #self._pool > 0 then cb(self._pool[math.random(#self._pool)]); return end
+local function pickAnime(self, cb, gender)
+    local g = resolveGender(self, gender)
+    local pool = self._pool and self._pool[g]
+    if pool and #pool > 0 then cb(pool[math.random(#pool)]); return end
     self._waiters = self._waiters or {}
-    table.insert(self._waiters, cb)
-    self:_warmPool(4)
+    self._waiters[g] = self._waiters[g] or {}
+    table.insert(self._waiters[g], cb)
+    self:_warmPool(4, g)
 end
 
--- src: number / "123" / "rbxassetid://.." / "https://.." / {list} / nil|"anime" (random anime) / false (none)
+-- src: number / "123" / "rbxassetid://.." / "https://.." / {list}
+--      nil | "anime" (random, follows AnimeGender) / "girl" / "boy" / false (none)
 function Yqantg:_image(src, cb)
     if src == false then return end
     if type(src) == "table" then src = src[math.random(#src)] end
+    local g
     if src == nil or src == true or src == "anime" then
-        if self.AnimeIcons and Compat.canAssets then pickAnime(self, cb) end
+        g = "Both"
+    elseif type(src) == "string" and CAT_LOWER[src:lower()] then
+        g = CAT_LOWER[src:lower()]
+    end
+    if g then
+        g = resolveGender(self, g)
+        local direct = directCustom(self, g)
+        if direct then cb(direct); return end
+        if self.AnimeIcons and Compat.canAssets then pickAnime(self, cb, g) end
         return
     end
     if type(src) == "number" or (type(src) == "string" and src:match("^%d+$")) then
@@ -732,8 +853,14 @@ function Yqantg:_startAnimator()
     end)
 end
 
+local function HY() return Yqantg.Style ~= "Classic" end
+local function FL() return Yqantg.Style == "Float" end
+
 local function corner(p, r)
-    return create("UICorner", { CornerRadius = UDim.new(0, r or 8), Parent = p })
+    r = r or 8
+    -- HyperOS = bigger, softer squircle corners (full circles / pills are left alone)
+    if HY() and r <= 20 then r = math.min(math.floor(r * 1.75 + 0.5), 22) end
+    return create("UICorner", { CornerRadius = UDim.new(0, r), Parent = p })
 end
 
 local function stroke(p, key, thickness, transparency)
@@ -848,6 +975,32 @@ end
 
 -- multi-touch safe tracking: a drag only follows the finger (InputObject) that started it.
 -- mouse: any MouseMovement / MouseButton1 counts.
+-- anti-misswipe for sliders: a finger only grabs a slider after a clear HORIZONTAL swipe (or a 0.3 s hold).
+-- Vertical swipes fall through to page scrolling and plain taps do nothing. Mouse = immediate.
+-- Turn off with  Yqantg.SliderGuard = false
+local function guardTouch(input, arm, abort)
+    if input.UserInputType ~= Enum.UserInputType.Touch or Yqantg.SliderGuard == false then arm(); return end
+    local sx, sy = input.Position.X, input.Position.Y
+    local settled, conn = false, nil
+    local function finish() settled = true; if conn then conn:Disconnect(); conn = nil end end
+    conn = UserInputService.InputChanged:Connect(function(i)
+        if settled or i ~= input then return end
+        local dx, dy = math.abs(i.Position.X - sx), math.abs(i.Position.Y - sy)
+        if dx > 8 and dx > dy * 1.5 then finish(); arm()
+        elseif dy > 8 then finish(); abort() end
+    end)
+    input.Changed:Connect(function()
+        if input.UserInputState == Enum.UserInputState.End and not settled then finish(); abort() end
+    end)
+    task.delay(0.3, function()
+        if settled then return end
+        if math.abs(input.Position.X - sx) < 8 and math.abs(input.Position.Y - sy) < 8
+            and input.UserInputState ~= Enum.UserInputState.End then
+            finish(); arm()
+        end
+    end)
+end
+
 local function ownsMove(tracked, i)
     if not tracked then return false end
     if tracked.UserInputType == Enum.UserInputType.Touch then return i == tracked end
@@ -892,6 +1045,137 @@ local function glowStroke(p, thick, speed, tr, opt)
     end, opt.gate)
     if opt.idle then h.entry.on = false end
     return s, g, h
+end
+
+----------------------------------------------------------------------
+-- Liquid Glass - matte gray (frosted, never white)
+-- The whole look is driven by Yqantg.Glass, so it can be tuned from one place:
+--   Tint  = colour of the frost            Hi   = light that catches the top edge (soft gray)
+--   Lo    = depth at the bottom            Edge = refraction rim
+--   Gloss = 0 (fully matte) .. 1 (glossy)  Body = how solid the smoky gray is (0 clear .. 1 solid)
+--   Veil  = transparency of the extra frost veil on hosts that have their own fill
+----------------------------------------------------------------------
+do
+    local def = {
+        Tint  = Color3.fromRGB(78, 80, 88),
+        Hi    = Color3.fromRGB(160, 162, 170),
+        Lo    = Color3.fromRGB(10, 10, 13),
+        Edge  = Color3.fromRGB(146, 148, 156),
+        Gloss = 0.45,
+        Body  = 0.34,
+        Veil  = 0.9,
+    }
+    Yqantg.Glass = Yqantg.Glass or {}
+    for k, v in pairs(def) do if Yqantg.Glass[k] == nil then Yqantg.Glass[k] = v end end
+end
+
+-- stop a themed property from being reset by theme changes (glass owns its own colours)
+local function unbind(inst, prop)
+    local list = Yqantg._themed
+    for i = #list, 1, -1 do
+        local e = list[i]
+        if e[1] == inst and e[2] == prop then table.remove(list, i) end
+    end
+end
+
+-- colour / opacity / rim sequences shared by both glass builders
+local function glassSeqs(st, gloss)
+    local G = Yqantg.Glass
+    local function T(v) return 1 - (1 - v) * st end          -- scale an alpha by the strength
+    local b = math.clamp(G.Body, 0.05, 0.9)                    -- how solid the smoky body is
+    local topA = math.clamp(0.14 + 0.26 * gloss, 0, 0.9)       -- opacity of the soft light along the top edge
+    local col = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, G.Hi),
+        ColorSequenceKeypoint.new(0.18, G.Tint),
+        ColorSequenceKeypoint.new(0.72, G.Tint:Lerp(G.Lo, 0.5)),
+        ColorSequenceKeypoint.new(1, G.Lo),
+    })
+    local alpha = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, T(1 - topA)),
+        NumberSequenceKeypoint.new(0.18, T(1 - b)),
+        NumberSequenceKeypoint.new(0.72, T(1 - b * 0.95)),
+        NumberSequenceKeypoint.new(1, T(1 - math.min(b * 1.15, 0.95))),
+    })
+    local c = 0.3 + (1 - gloss) * 0.25                         -- brightest point of the rim (matte = dimmer)
+    local rim = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, T(c)),
+        NumberSequenceKeypoint.new(0.3, T(0.84)),
+        NumberSequenceKeypoint.new(0.62, T(0.92)),
+        NumberSequenceKeypoint.new(1, T(math.min(c + 0.08, 1))),
+    })
+    return col, alpha, rim, T
+end
+
+-- Liquid Glass built from child frames (use on hosts WITHOUT a UIListLayout: buttons, pills, cards)
+-- o.radius = corner radius (default full pill) - o.nobg = leave the host's own fill alone
+-- o.strength = 0..1 (softer) - o.gloss = override Yqantg.Glass.Gloss - o.lite = no bottom light line
+local function liquidGlass(f, o)
+    o = o or {}
+    local G = Yqantg.Glass
+    local st = o.strength or 1
+    local gloss = o.gloss or G.Gloss
+    local R = UDim.new(0, o.radius or 500)
+    local z = math.max((o.z or f.ZIndex) - 1, 0)               -- glass sits UNDER the host's content
+    local col, alpha, rimA, T = glassSeqs(st, gloss)
+    if not o.nobg then
+        f.BackgroundColor3 = G.Tint
+        f.BackgroundTransparency = o.alpha or G.Veil
+    end
+    -- lens body: soft gray light at the top fading to a darker bottom
+    local body = create("Frame", { Name = "GlassBody", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 0, BorderSizePixel = 0, ZIndex = z, Parent = f })
+    create("UICorner", { CornerRadius = R, Parent = body })
+    create("UIGradient", { Rotation = 90, Color = col, Transparency = alpha, Parent = body })
+    -- faint top sheen (gray, not white)
+    local spec = create("Frame", {
+        Name = "GlassSpec", AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 1.5), Size = UDim2.new(1, -14, 0.4, 0),
+        BackgroundColor3 = G.Hi, BorderSizePixel = 0, ZIndex = z, Parent = f,
+    })
+    create("UICorner", { CornerRadius = R, Parent = spec })
+    create("UIGradient", { Rotation = 90, Transparency = NumberSequence.new(T(1 - (0.04 + 0.14 * gloss)), 1), Parent = spec })
+    -- thin light caught on the bottom inner edge (the "liquid" look)
+    if not o.lite then
+        local floor = create("Frame", {
+            Name = "GlassFloor", AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, 1, -1.5), Size = UDim2.new(0.6, 0, 0, 1.5),
+            BackgroundColor3 = G.Hi, BorderSizePixel = 0, ZIndex = z, Parent = f,
+        })
+        create("UIGradient", { Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, T(0.82)), NumberSequenceKeypoint.new(1, 1),
+        }), Parent = floor })
+    end
+    -- refraction rim: lit corners, quiet middle
+    local rim = create("UIStroke", { Name = "GlassRim", Thickness = o.rim or 1.2, Color = G.Edge, Transparency = 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = f })
+    create("UIGradient", { Rotation = 35, Transparency = rimA, Parent = rim })
+    return body, spec, rim
+end
+
+-- The same look built ONLY from the host's own properties (no child frames), so it is safe on hosts that
+-- use a UIListLayout / UIPadding: sections, element rows, docks, the top capsule.
+-- o.grad / o.stroke / o.strokeGrad = reuse the host's existing gradient / stroke / stroke gradient
+local function glassSkin(f, o)
+    o = o or {}
+    local G = Yqantg.Glass
+    local st = o.strength or 1
+    local gloss = o.gloss or G.Gloss
+    local col, alpha, rimA = glassSeqs(st, gloss)
+    unbind(f, "BackgroundColor3")
+    f.BackgroundColor3 = WHITE
+    f.BackgroundTransparency = 0
+    local g = o.grad
+    if not (g and g.Parent) then g = create("UIGradient", { Parent = f }) end
+    g.Name = "GlassShade"; g.Rotation = o.rotation or 90; g.Offset = Vector2.new(0, 0)
+    g.Color = col; g.Transparency = alpha
+    local s = o.stroke or f:FindFirstChildOfClass("UIStroke")
+    if s then
+        unbind(s, "Color")
+        s.Color = G.Edge
+        s.Transparency = 0
+        local sg = o.strokeGrad
+        if not (sg and sg.Parent) then sg = create("UIGradient", { Parent = s }) end
+        sg.Color = ColorSequence.new(WHITE)
+        sg.Rotation = 35
+        sg.Transparency = rimA
+    end
+    return g, s
 end
 
 -- click ripple (host must not use a UIListLayout and should clip descendants)
@@ -1084,6 +1368,9 @@ function Yqantg:Notify(o)
     self:_ensureGui()
     self:_sfx("Notify")
     local st = Status[o.Type or "Info"] or Status.Info
+    if self.Island ~= false and HY() then
+        pcall(function() self:IslandShow(o.Title or st[3], o.Content or "", math.min(o.Duration or 4, 3.5), o.Type or "Info") end)
+    end
     local duration = o.Duration or 4
     self._notifCount = (self._notifCount or 0) + 1
     local BLACK = Color3.new(0, 0, 0)
@@ -1104,6 +1391,7 @@ function Yqantg:Notify(o)
     })
     corner(card, 14)
     sheen(card, 20, 190)
+    liquidGlass(card, { nobg = true, radius = 14, strength = 0.85, lite = true })     -- notification = glass
     local _, _, spin = glowStroke(card, 1.2, 90, 0.2)
 
     local icon = create("Frame", {
@@ -1244,101 +1532,293 @@ local function playIntro(self)
     Compat.mountGui(g)
     local TextService = svc("TextService")
 
+    -- ===== BLACK FLASH (blue) ============================================================
+    -- dark void -> cracking black lightning with blue edges -> the title is slammed in with a
+    -- white/blue impact flash, shockwaves, sparks and screen shake -> loading -> final strike
+    -- and a diagonal slash splits the screen open.   (tap / click after 1 s = skip)
     local TITLE = "YQANTG"
-    local SUBTITLE = "UI LIBRARY  ·  V" .. tostring(self.Version)
-    local STEPS = { "initializing core", "loading modules", "building interface", "syncing assets", "ready" }
-    local TOTAL = 3.8
-    local CY = -64                                   -- logo centre (offset from middle of stage)
+    local SUBTITLE = "Yqantg Library V" .. tostring(self.Version)
+    local STEPS = { "igniting black flash", "condensing cursed energy", "building interface", "syncing assets", "ready" }
+    local LOAD = 2.1                                  -- seconds of the loading phase
+    local CY = -64                                    -- emblem centre (offset from middle of stage)
+    -- palette "Blackflash Blue": electric blue + ice blue over black / white (light and dark shades)
+    local CA, CB = Color3.fromRGB(36, 112, 255), Color3.fromRGB(92, 196, 255)          -- electric blue, ice blue
+    local ICE = Color3.fromRGB(200, 228, 255)                                           -- light tint
+    local DEEP, BLK = Color3.fromRGB(4, 30, 96), Color3.fromRGB(2, 4, 12)              -- deep blue, near-black
+    local FINAL_STRIKE = false                       -- true = bring back the big bolts / shake before the slash
+    local function pick() return math.random() < 0.5 and CA or CB end
 
     local cam = workspace.CurrentCamera
     local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
     local k = math.clamp(math.min(vp.X / 520, vp.Y / 520), 0.6, 1.15)   -- fit phones
+    local SW, SH = vp.X / k, vp.Y / k                                    -- stage size in virtual px
 
-    local root, conn
-    local alive = true
+    local root, conn, skipConn
+    local alive, skip = true, false
+
+    -- ===== intro sound (shatter / crack / boom / slash) ==========================================
+    local IS = {}
+    for k, v in pairs(self.IntroSounds or {}) do IS[k] = v end
+    -- every id is test-loaded once in the background; a dead id falls back to the Click sound (or goes silent)
+    local probed = {}
+    local function probe(id)
+        if probed[id] ~= nil then return probed[id] end
+        local ok, good = pcall(function()
+            local sd = create("Sound", { SoundId = id, Volume = 0, Parent = g })
+            local t1 = os.clock()
+            while alive and not sd.IsLoaded and os.clock() - t1 < 1.5 do task.wait(0.05) end
+            local r = sd.IsLoaded and sd.TimeLength > 0
+            sd:Destroy()
+            return r
+        end)
+        probed[id] = (ok and good) and true or false
+        return probed[id]
+    end
+    task.spawn(function()
+        for key, id in pairs(IS) do
+            if id and not probe(id) then
+                local fb = self.SoundIds and self.SoundIds.Click
+                IS[key] = (fb and probe(fb)) and fb or false
+            end
+        end
+    end)
+    local function sfx(key, vol, speed, life)
+        if not self.SoundEnabled then return end
+        local id = IS[key]
+        if not id then return end
+        local s = create("Sound", { SoundId = id, Volume = (vol or 1) * (self.SoundVolume or 1), PlaybackSpeed = speed or 1, Parent = g })
+        pcall(function() s:Play() end)
+        task.delay(life or 3, function() s:Destroy() end)
+    end
+    local function shatter(n, spread, vol)      -- a burst of glass shards: lots of tiny ticks at random high pitches
+        n = math.min(n, 8)
+        for i = 1, n do
+            task.delay(math.random() * (spread or 0.4), function()
+                if alive then sfx("Shard", (vol or 0.5) * (0.5 + math.random() * 0.5), 1.5 + math.random() * 1.6, 1.2) end
+            end)
+        end
+    end
+    local function W(t)                                -- wait that ends early when skipped
+        local e = os.clock() + t
+        while alive and not skip and os.clock() < e do task.wait() end
+    end
 
     local function body()
-        ------------------------------------------------------------ backdrop (two halves = curtain)
         root = create("Frame", {
             Name = "YqantgIntro", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
             BorderSizePixel = 0, Active = true, ZIndex = 200, Parent = g,
         })
+        local t0 = os.clock()
+        skipConn = UserInputService.InputBegan:Connect(function(i)
+            if os.clock() - t0 < 1.0 then return end
+            local t = i.UserInputType
+            if t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Keyboard then skip = true end
+        end)
+
+        ------------------------------------------------------------ curtain (two halves, tilted so the cut is a diagonal slash)
+        local curtain = create("Frame", {
+            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromScale(2.4, 2.4),
+            BackgroundTransparency = 1, Rotation = -9, ZIndex = 200, Parent = root,
+        })
         local function half(top)
-            -- oversized on every side (+600px) so it still covers the notch / safe-area strips
             local f = create("Frame", {
-                AnchorPoint = Vector2.new(.5, top and 0 or 1), Position = UDim2.new(.5, 0, top and 0 or 1, top and -300 or 300),
-                Size = UDim2.new(1, 1200, 0.5, 300), BackgroundColor3 = WHITE, BackgroundTransparency = 1,
-                BorderSizePixel = 0, ZIndex = 200, Parent = root,
+                Position = UDim2.fromScale(0, top and 0 or .5), Size = UDim2.fromScale(1, .5), BackgroundColor3 = WHITE,
+                BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 200, Parent = curtain,
             })
-            create("UIGradient", {
-                Color = ColorSequence.new(Color3.fromRGB(3, 3, 5), Color3.fromRGB(19, 19, 25)),
-                Rotation = top and 90 or -90, Parent = f,
-            })
+            create("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(2, 4, 10), Color3.fromRGB(3, 9, 30)), Rotation = top and 90 or -90, Parent = f })
             return f
         end
         local topH, botH = half(true), half(false)
-        tween(topH, 0.4, { BackgroundTransparency = 0 }, Enum.EasingStyle.Quad)
-        tween(botH, 0.4, { BackgroundTransparency = 0 }, Enum.EasingStyle.Quad)
+        -- bright blade edge on the cut side of each half: top = electric blue, bottom = ice blue
+        local edges = {}
+        for i, h in ipairs({ topH, botH }) do
+            local isTop = i == 1
+            local ed = create("Frame", {
+                AnchorPoint = Vector2.new(0, isTop and 1 or 0), Position = UDim2.fromScale(0, isTop and 1 or 0), Size = UDim2.new(1, 0, 0, 3),
+                BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 202, Parent = h,
+            })
+            local st = create("UIStroke", { Thickness = 4, Color = isTop and CA or CB, Transparency = 1, Parent = ed })
+            edges[i] = { ed = ed, st = st }
+        end
+        tween(topH, 0.25, { BackgroundTransparency = 0 }, Enum.EasingStyle.Quad)
+        tween(botH, 0.25, { BackgroundTransparency = 0 }, Enum.EasingStyle.Quad)
 
-        local content = create("CanvasGroup", {
-            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, GroupTransparency = 0, ZIndex = 201, Parent = root,
-        })
+        local content = create("CanvasGroup", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, GroupTransparency = 0, ZIndex = 201, Parent = root })
         local stage = create("Frame", {
-            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5),
-            Size = UDim2.fromScale(1 / k, 1 / k), BackgroundTransparency = 1, Parent = content,
+            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromScale(1 / k, 1 / k),
+            BackgroundTransparency = 1, Parent = content,
         })
         create("UIScale", { Scale = k, Parent = stage })
 
-        ------------------------------------------------------------ floating particles
-        local parts = {}
-        for i = 1, UserInputService.TouchEnabled and 26 or 46 do
-            local sz = math.random() < 0.2 and 3 or 2
-            local f = create("Frame", {
-                AnchorPoint = Vector2.new(.5, .5), Size = UDim2.fromOffset(sz, sz), BackgroundColor3 = WHITE,
-                BorderSizePixel = 0, BackgroundTransparency = 1, ZIndex = 1, Parent = stage,
+        local function px(x, y) return UDim2.new(.5, x, .5, y) end
+        local function layer(z)
+            return create("Frame", {
+                AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.new(1, 1400, 1, 1400),
+                BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = z, Parent = stage,
             })
-            corner(f, 2)
-            parts[i] = { f = f, x = math.random(), y = math.random(), v = 0.02 + math.random() * 0.07, tw = 1 + math.random() * 2.5, ph = math.random() * 6.28, al = 0.35 + math.random() * 0.4 }
         end
 
-        ------------------------------------------------------------ horizon line through the logo
+        ------------------------------------------------------------ vignette (blue-black edges, pulses with the impacts)
+        local vig = {}
+        for _, e in ipairs({ { 0, 0, 1, .34, 90 }, { 0, .66, 1, .34, -90 }, { 0, 0, .26, 1, 0 }, { .74, 0, .26, 1, 180 } }) do
+            local f = create("Frame", {
+                Position = UDim2.fromScale(e[1], e[2]), Size = UDim2.fromScale(e[3], e[4]), BackgroundColor3 = DEEP,
+                BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 3, Parent = stage,
+            })
+            create("UIGradient", { Rotation = e[5], Transparency = NumberSequence.new(0.05, 1), Parent = f })
+            vig[#vig + 1] = f
+        end
+        local vigA, vigTarget = 1, 1
+
+        ------------------------------------------------------------ embers (rising blue specks)
+        local embers = {}
+        for i = 1, UserInputService.TouchEnabled and 22 or 40 do
+            local sz = math.random() < 0.25 and 3 or 2
+            local f = create("Frame", {
+                AnchorPoint = Vector2.new(.5, .5), Size = UDim2.fromOffset(sz, sz), BackgroundColor3 = (math.random() < 0.3) and WHITE or pick(),
+                BorderSizePixel = 0, BackgroundTransparency = 1, ZIndex = 2, Parent = stage,
+            })
+            embers[i] = { f = f, x = math.random(), y = math.random(), v = 0.03 + math.random() * 0.09, tw = 1 + math.random() * 3, ph = math.random() * 6.28, al = 0.3 + math.random() * 0.5, sway = math.random() * 0.02 }
+        end
+        local embersOn = false
+
+        ------------------------------------------------------------ flash layer + helpers
+        local flashF = layer(15)
+        local function flash(col, a, dur)
+            flashF.BackgroundColor3 = col; flashF.BackgroundTransparency = a
+            tween(flashF, dur, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
+        end
+        local shakeAmp = 0
+        local function shake(a) shakeAmp = math.max(shakeAmp, a) end
+
+        local function seg(x0, y0, x1, y1, thick, col, tr, z)
+            local dx, dy = x1 - x0, y1 - y0
+            return create("Frame", {
+                AnchorPoint = Vector2.new(.5, .5), Position = px((x0 + x1) / 2, (y0 + y1) / 2),
+                Size = UDim2.fromOffset(math.sqrt(dx * dx + dy * dy) + thick * 0.6, thick), Rotation = math.deg(math.atan2(dy, dx)),
+                BackgroundColor3 = col, BackgroundTransparency = tr, BorderSizePixel = 0, ZIndex = z, Parent = stage,
+            })
+        end
+
+        -- one black lightning bolt (blue glow underneath, black core on top)
+        local function bolt(ang, len, big, ox, oy)
+            local gc = pick()
+            local dirx, diry = math.cos(ang), math.sin(ang)
+            local nx, ny = -diry, dirx
+            local n = big and 9 or 6
+            local pts = { { ox, oy } }
+            for i = 1, n do
+                local d = len * i / n
+                local off = (math.random() - 0.5) * (big and 78 or 46) * (i < n and 1 or 0.4)
+                pts[#pts + 1] = { ox + dirx * d + nx * off, oy + diry * d + ny * off }
+            end
+            local list = {}
+            for i = 1, #pts - 1 do
+                local a, b = pts[i], pts[i + 1]
+                list[i] = {
+                    seg(a[1], a[2], b[1], b[2], big and 12 or 7, gc, 1, 20),
+                    seg(a[1], a[2], b[1], b[2], big and 4.5 or 2.6, BLK, 1, 21),
+                }
+                -- short side branch every few segments
+                if big and i % 3 == 2 then
+                    local ba = ang + (math.random() < 0.5 and -1 or 1) * (0.5 + math.random() * 0.5)
+                    local bl = len * (0.12 + math.random() * 0.12)
+                    local ex, ey = b[1] + math.cos(ba) * bl, b[2] + math.sin(ba) * bl
+                    list[#list + 1] = { seg(b[1], b[2], ex, ey, 7, gc, 1, 20), seg(b[1], b[2], ex, ey, 2.4, BLK, 1, 21) }
+                end
+            end
+            task.spawn(function()
+                for i, s in ipairs(list) do
+                    s[1].BackgroundTransparency = 0.4; s[2].BackgroundTransparency = 0
+                    if i % 2 == 0 then task.wait() end
+                end
+                for f = 1, 3 do
+                    task.wait(0.04)
+                    for _, s in ipairs(list) do s[1].BackgroundTransparency = (f % 2 == 1) and 0.85 or 0.3 end
+                end
+                task.wait(0.06)
+                for _, s in ipairs(list) do
+                    tween(s[1], 0.32, { BackgroundTransparency = 1 }); tween(s[2], 0.32, { BackgroundTransparency = 1 })
+                end
+                task.wait(0.36)
+                for _, s in ipairs(list) do s[1]:Destroy(); s[2]:Destroy() end
+            end)
+        end
+        local function bolts(n, big, ox, oy, reach)
+            local base = math.random() * 6.283
+            for i = 1, n do
+                local a = base + (i / n) * 6.283 + (math.random() - 0.5) * 0.5
+                bolt(a, (reach or 220) * (0.65 + math.random() * 0.6), big, ox or 0, oy or CY)
+            end
+        end
+
+        -- sparks
+        local sparks = {}
+        local function sparkBurst(n, spd, ox, oy)
+            for _ = 1, n do
+                local a, v = math.random() * 6.283, spd * (0.25 + math.random() * 0.95)
+                local sz = math.random(2, 5)
+                local f = create("Frame", {
+                    AnchorPoint = Vector2.new(.5, .5), Size = UDim2.fromOffset(sz * (math.random() < .5 and 1 or 3), sz), Rotation = math.deg(a),
+                    BackgroundColor3 = (math.random() < 0.35) and WHITE or pick(), BorderSizePixel = 0, ZIndex = 25, Parent = stage,
+                })
+                local life = 0.45 + math.random() * 0.7
+                sparks[#sparks + 1] = { f = f, x = ox or 0, y = oy or CY, vx = math.cos(a) * v, vy = math.sin(a) * v, life = life, max = life }
+            end
+        end
+
+        local function speedLines(n)
+            for _ = 1, n do
+                local y = (math.random() - .5) * SH
+                local d = 0.26 + math.random() * 0.2
+                local f = create("Frame", {
+                    AnchorPoint = Vector2.new(.5, .5), Position = px(SW * 0.7, y), Size = UDim2.fromOffset(math.random(180, 460), math.random() < .3 and 3 or 1.5),
+                    BackgroundColor3 = (math.random() < 0.4) and WHITE or pick(), BackgroundTransparency = 0.15, BorderSizePixel = 0, ZIndex = 12, Parent = stage,
+                })
+                tween(f, d, { Position = px(-SW * 0.7, y) }, Enum.EasingStyle.Quad)
+                tween(f, d, { BackgroundTransparency = 1 }, Enum.EasingStyle.Linear)
+                task.delay(d + 0.05, function() f:Destroy() end)
+            end
+        end
+
+        local function shock(col, thick, d, y)
+            local w = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = px(0, y or CY), Size = UDim2.fromOffset(40, 40), BackgroundTransparency = 1, ZIndex = 18, Parent = stage })
+            corner(w, 500)
+            local ws = create("UIStroke", { Thickness = thick, Color = col, Parent = w })
+            tween(w, d, { Size = UDim2.fromOffset(1400, 1400) }, Enum.EasingStyle.Quint)
+            tween(ws, d, { Transparency = 1, Thickness = 0.5 })
+            task.delay(d + 0.05, function() w:Destroy() end)
+        end
+
+        ------------------------------------------------------------ horizon line (a thin blue cut through the void)
         local line = create("Frame", {
-            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(.5, 0, .5, CY), Size = UDim2.fromOffset(0, 1),
-            BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 1, Parent = stage,
+            AnchorPoint = Vector2.new(.5, .5), Position = px(0, CY), Size = UDim2.fromOffset(0, 1), BackgroundColor3 = CA,
+            BorderSizePixel = 0, ZIndex = 4, Parent = stage,
         })
-        create("UIGradient", {
-            Transparency = NumberSequence.new({
-                NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.55), NumberSequenceKeypoint.new(1, 1),
-            }), Parent = line,
-        })
-        tween(line, 1.1, { Size = UDim2.fromOffset(math.max(vp.X / k * 0.85, 420), 1) }, Enum.EasingStyle.Quint)
+        create("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.2), NumberSequenceKeypoint.new(1, 1) }), Parent = line })
 
         ------------------------------------------------------------ corner brackets
         local brackets = {}
         for _, c in ipairs({ { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }) do
             local ax, ay = c[1], c[2]
             local sx, sy = ax == 0 and 1 or -1, ay == 0 and 1 or -1
-            for _, sz in ipairs({ UDim2.fromOffset(22, 2), UDim2.fromOffset(2, 22) }) do
+            for _, sz in ipairs({ UDim2.fromOffset(26, 2), UDim2.fromOffset(2, 26) }) do
                 brackets[#brackets + 1] = create("Frame", {
                     AnchorPoint = Vector2.new(ax, ay), Position = UDim2.new(ax, sx * 18, ay, sy * 18), Size = sz,
-                    BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 5, Parent = stage,
+                    BackgroundColor3 = CA, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 5, Parent = stage,
                 })
             end
         end
-        for _, b in ipairs(brackets) do tween(b, 0.8, { BackgroundTransparency = 0.55 }, Enum.EasingStyle.Quad) end
 
-        ------------------------------------------------------------ logo core
-        local core = create("Frame", {
-            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(.5, 0, .5, CY), Size = UDim2.fromOffset(200, 200),
-            BackgroundTransparency = 1, ZIndex = 3, Parent = stage,
-        })
+        ------------------------------------------------------------ ember dot (the spark before the first strike)
+        local ember = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = px(0, CY), Size = UDim2.fromOffset(4, 4), BackgroundColor3 = CA, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 6, Parent = stage })
+        corner(ember, 5)
+        local emberGlow = create("UIStroke", { Thickness = 6, Color = CA, Transparency = 1, Parent = ember })
+
+        ------------------------------------------------------------ emblem core (ticks + progress ring + disc)
+        local core = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = px(0, CY), Size = UDim2.fromOffset(200, 200), BackgroundTransparency = 1, ZIndex = 10, Parent = stage })
         local coreS = create("UIScale", { Scale = 0, Parent = core })
-
-        -- tick ring (rotates slowly)
-        local ticks = create("Frame", {
-            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(176, 176),
-            BackgroundTransparency = 1, ZIndex = 2, Parent = core,
-        })
+        local ticks = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(176, 176), BackgroundTransparency = 1, ZIndex = 2, Parent = core })
         local NT = 72
         for i = 0, NT - 1 do
             local a = (i / NT) * math.pi * 2
@@ -1346,43 +1826,25 @@ local function playIntro(self)
             create("Frame", {
                 AnchorPoint = Vector2.new(.5, .5), Size = UDim2.fromOffset(major and 2 or 1, major and 10 or 4),
                 Position = UDim2.new(.5, math.cos(a) * 86, .5, math.sin(a) * 86), Rotation = math.deg(a) - 90,
-                BackgroundColor3 = WHITE, BackgroundTransparency = major and 0.25 or 0.7, BorderSizePixel = 0, ZIndex = 2, Parent = ticks,
+                BackgroundColor3 = major and ((i % 12 == 0) and CB or CA) or WHITE, BackgroundTransparency = major and 0.1 or 0.7, BorderSizePixel = 0, ZIndex = 2, Parent = ticks,
             })
         end
-
-        -- track + circular progress ring (two half-clippers with hard-step gradients)
-        local ringBox = create("Frame", {
-            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(136, 136),
-            BackgroundTransparency = 1, ZIndex = 3, Parent = core,
-        })
+        local ringBox = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(136, 136), BackgroundTransparency = 1, ZIndex = 3, Parent = core })
         local track = create("Frame", { Position = UDim2.fromOffset(6, 6), Size = UDim2.fromOffset(124, 124), BackgroundTransparency = 1, Parent = ringBox })
         corner(track, 500)
-        create("UIStroke", { Thickness = 2, Color = WHITE, Transparency = 0.86, Parent = track })
-
-        local stepSeq = NumberSequence.new({
-            NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.499, 0),
-            NumberSequenceKeypoint.new(0.5, 1), NumberSequenceKeypoint.new(1, 1),
-        })
+        create("UIStroke", { Thickness = 2, Color = CA, Transparency = 0.82, Parent = track })
+        local stepSeq = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.499, 0), NumberSequenceKeypoint.new(0.5, 1), NumberSequenceKeypoint.new(1, 1) })
         local function ringHalf(isRight)
-            local clip = create("Frame", {
-                Position = UDim2.fromOffset(isRight and 68 or 0, 0), Size = UDim2.fromOffset(68, 136),
-                BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 3, Parent = ringBox,
-            })
-            local c = create("Frame", {
-                Position = UDim2.fromOffset(isRight and -62 or 6, 6), Size = UDim2.fromOffset(124, 124),
-                BackgroundTransparency = 1, Parent = clip,
-            })
+            local clip = create("Frame", { Position = UDim2.fromOffset(isRight and 68 or 0, 0), Size = UDim2.fromOffset(68, 136), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 3, Parent = ringBox })
+            local c = create("Frame", { Position = UDim2.fromOffset(isRight and -62 or 6, 6), Size = UDim2.fromOffset(124, 124), BackgroundTransparency = 1, Parent = clip })
             corner(c, 500)
-            local st = create("UIStroke", { Thickness = 3, Color = WHITE, Parent = c })
+            local st = create("UIStroke", { Thickness = 3, Color = CA, Parent = c })
             return create("UIGradient", { Transparency = stepSeq, Rotation = isRight and 0 or 180, Parent = st })
         end
         local gRight, gLeft = ringHalf(true), ringHalf(false)
-        local headDot = create("Frame", {
-            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(.5, 0, .5, -62), Size = UDim2.fromOffset(9, 9),
-            BackgroundColor3 = WHITE, BorderSizePixel = 0, BackgroundTransparency = 1, ZIndex = 6, Parent = ringBox,
-        })
+        local headDot = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(.5, 0, .5, -62), Size = UDim2.fromOffset(9, 9), BackgroundColor3 = WHITE, BorderSizePixel = 0, BackgroundTransparency = 1, ZIndex = 6, Parent = ringBox })
         corner(headDot, 5)
-        create("UIStroke", { Thickness = 3, Color = WHITE, Transparency = 0.7, Parent = headDot })
+        create("UIStroke", { Thickness = 3, Color = CA, Transparency = 0.4, Parent = headDot })
         local function setProgress(p)
             local th = math.clamp(p, 0, 1) * 360
             gRight.Rotation = math.min(th, 180)
@@ -1392,150 +1854,194 @@ local function playIntro(self)
             headDot.BackgroundTransparency = p > 0.003 and 0 or 1
         end
         setProgress(0)
-
-        -- disc + letter
-        local disc = create("Frame", {
-            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(94, 94),
-            BackgroundColor3 = Color3.fromRGB(10, 10, 13), BorderSizePixel = 0, ZIndex = 4, Parent = core,
-        })
+        local disc = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(94, 94), BackgroundColor3 = BLK, BorderSizePixel = 0, ZIndex = 4, Parent = core })
         corner(disc, 47)
-        create("UIStroke", { Thickness = 1.5, Color = WHITE, Transparency = 0.55, Parent = disc })
-        create("TextLabel", {
-            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromScale(1, 1),
-            BackgroundTransparency = 1, Text = TITLE:sub(1, 1), TextSize = 46, Font = Enum.Font.GothamBlack,
-            TextColor3 = WHITE, ZIndex = 5, Parent = disc,
+        create("UIStroke", { Thickness = 2, Color = CA, Transparency = 0.15, Parent = disc })
+        local discLetter = create("TextLabel", {
+            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+            Text = TITLE:sub(1, 1), TextSize = 46, Font = Enum.Font.GothamBlack, TextColor3 = WHITE, ZIndex = 5, Parent = disc,
         })
-        local pulse = TweenService:Create(disc, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Size = UDim2.fromOffset(100, 100) })
-        pulse:Play()
+        local discGhost = create("TextLabel", {
+            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(.5, 2, .5, 2), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+            Text = TITLE:sub(1, 1), TextSize = 46, Font = Enum.Font.GothamBlack, TextColor3 = CB, ZIndex = 4, Parent = disc,
+        })
+        local pulse = TweenService:Create(disc, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Size = UDim2.fromOffset(101, 101) })
 
-        -- expanding pulse rings
-        local waves = {}
-        for i = 1, 2 do
-            local w = create("Frame", {
-                AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(100, 100),
-                BackgroundTransparency = 1, ZIndex = 1, Parent = core,
-            })
-            corner(w, 500)
-            local ws = create("UIStroke", { Thickness = 1.2, Color = WHITE, Transparency = 0.4, Parent = w })
-            local info = TweenInfo.new(2.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, -1, false, (i - 1) * 1.2)
-            local a, b = TweenService:Create(w, info, { Size = UDim2.fromOffset(300, 300) }), TweenService:Create(ws, info, { Transparency = 1 })
-            a:Play(); b:Play()
-            waves[#waves + 1] = a; waves[#waves + 1] = b
-        end
-
-        -- orbiting dots
-        local dots = {}
-        for i = 1, 3 do
-            local d = create("Frame", {
-                AnchorPoint = Vector2.new(.5, .5), Size = UDim2.fromOffset(i == 1 and 7 or 5, i == 1 and 7 or 5),
-                BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 5, Parent = core,
-            })
-            corner(d, 4)
-            dots[i] = d
-        end
-
-        tween(coreS, 1, { Scale = 1 }, Enum.EasingStyle.Back)
-
-        ------------------------------------------------------------ title (per-letter reveal)
+        ------------------------------------------------------------ title (stamped in on impact, blue ghost for the glitch)
         local tHolder = create("Frame", {
-            AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, .5, 52), Size = UDim2.fromOffset(0, 40),
-            AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, ZIndex = 5, Parent = stage,
+            AnchorPoint = Vector2.new(.5, 0), Position = px(0, 52), Size = UDim2.fromOffset(0, 40), AutomaticSize = Enum.AutomaticSize.X,
+            BackgroundTransparency = 1, ZIndex = 12, Parent = stage,
         })
-        create("UIListLayout", {
-            FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder,
-            Padding = UDim.new(0, 5), HorizontalAlignment = Enum.HorizontalAlignment.Center, Parent = tHolder,
-        })
+        create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 5), HorizontalAlignment = Enum.HorizontalAlignment.Center, Parent = tHolder })
         local letters = {}
-        local i = 0
+        local li = 0
         for _, cp in utf8.codes(TITLE) do
-            i = i + 1
+            li = li + 1
             local ch = utf8.char(cp)
             local w = 22
             pcall(function() w = math.ceil(TextService:GetTextSize(ch, 32, Enum.Font.GothamBlack, Vector2.new(1000, 100)).X) + 2 end)
-            local slot = create("Frame", { LayoutOrder = i, Size = UDim2.fromOffset(w, 40), BackgroundTransparency = 1, Parent = tHolder })
-            local lb = create("TextLabel", {
-                Position = UDim2.fromOffset(0, 18), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = ch,
-                TextSize = 32, Font = Enum.Font.GothamBlack, TextColor3 = WHITE, TextTransparency = 1, ZIndex = 5, Parent = slot,
-            })
-            letters[i] = lb
+            local slot = create("Frame", { LayoutOrder = li, Size = UDim2.fromOffset(w, 40), BackgroundTransparency = 1, Parent = tHolder })
+            local sc = create("UIScale", { Scale = 3, Parent = slot })
+            local gh = create("TextLabel", { Position = UDim2.fromOffset(2, 2), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = ch, TextSize = 32, Font = Enum.Font.GothamBlack, TextColor3 = CB, TextTransparency = 1, ZIndex = 12, Parent = slot })
+            local lb = create("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = ch, TextSize = 32, Font = Enum.Font.GothamBlack, TextColor3 = WHITE, TextTransparency = 1, ZIndex = 13, Parent = slot })
+            letters[li] = { lb = lb, gh = gh, sc = sc }
         end
         local sub = create("TextLabel", {
-            AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, .5, 100), Size = UDim2.fromOffset(440, 14),
-            BackgroundTransparency = 1, Text = SUBTITLE, TextSize = 10, Font = Enum.Font.GothamMedium,
-            TextColor3 = Color3.fromRGB(150, 150, 162), TextTransparency = 1, ZIndex = 5, Parent = stage,
+            AnchorPoint = Vector2.new(.5, 0), Position = px(0, 100), Size = UDim2.fromOffset(460, 14), BackgroundTransparency = 1, Text = SUBTITLE,
+            TextSize = 10, Font = Enum.Font.GothamBold, TextColor3 = Color3.fromRGB(124, 196, 255), TextTransparency = 1, ZIndex = 12, Parent = stage,
         })
         local stepL = create("TextLabel", {
-            AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, .5, 126), Size = UDim2.fromOffset(300, 14),
-            BackgroundTransparency = 1, Text = "", TextSize = 11, Font = Enum.Font.Code,
-            TextColor3 = Color3.fromRGB(205, 205, 215), ZIndex = 5, Parent = stage,
+            AnchorPoint = Vector2.new(.5, 0), Position = px(0, 126), Size = UDim2.fromOffset(320, 14), BackgroundTransparency = 1, Text = "",
+            TextSize = 11, Font = Enum.Font.Code, TextColor3 = Color3.fromRGB(200, 226, 255), ZIndex = 12, Parent = stage,
         })
-        local barBg = create("Frame", {
-            AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, .5, 150), Size = UDim2.fromOffset(220, 2),
-            BackgroundColor3 = WHITE, BackgroundTransparency = 0.88, BorderSizePixel = 0, ZIndex = 5, Parent = stage,
-        })
-        corner(barBg, 1)
-        local barFill = create("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 6, Parent = barBg })
-        corner(barFill, 1)
+        local barBg = create("Frame", { AnchorPoint = Vector2.new(.5, 0), Position = px(0, 150), Size = UDim2.fromOffset(240, 3), BackgroundColor3 = CA, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 12, Parent = stage })
+        local barFill = create("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 13, Parent = barBg })
+        create("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, CA), ColorSequenceKeypoint.new(0.55, CB), ColorSequenceKeypoint.new(1, WHITE) }), Parent = barFill })
+        local barHead = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(1, 0, .5, 0), Size = UDim2.fromOffset(9, 9), Rotation = 45, BackgroundColor3 = WHITE, BorderSizePixel = 0, BackgroundTransparency = 1, ZIndex = 14, Parent = barFill })
+        create("UIStroke", { Thickness = 2, Color = CA, Parent = barHead })
         local pct = create("TextLabel", {
-            AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, .5, 158), Size = UDim2.fromOffset(220, 14),
-            BackgroundTransparency = 1, Text = "0%", TextSize = 11, Font = Enum.Font.GothamBold,
-            TextColor3 = Color3.fromRGB(150, 150, 162), ZIndex = 5, Parent = stage,
+            AnchorPoint = Vector2.new(.5, 0), Position = px(0, 160), Size = UDim2.fromOffset(240, 14), BackgroundTransparency = 1, Text = "0%",
+            TextSize = 11, Font = Enum.Font.GothamBold, TextColor3 = Color3.fromRGB(124, 196, 255), TextTransparency = 1, ZIndex = 12, Parent = stage,
+        })
+        local skipL = create("TextLabel", {
+            AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, 1, -16), Size = UDim2.fromOffset(200, 12), BackgroundTransparency = 1,
+            Text = "TAP TO SKIP", TextSize = 9, Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextTransparency = 1, ZIndex = 12, Parent = stage,
         })
 
         ------------------------------------------------------------ per-frame animation
-        local t0 = os.clock()
-        local exiting = false
+        local exiting, impacted = false, false
+        local glitch = 0
         conn = RunService.Heartbeat:Connect(function(dt)
             local t = os.clock() - t0
-            ticks.Rotation = t * 14
-            for _, p in ipairs(parts) do
+            ticks.Rotation = t * 16
+            -- screen shake
+            if shakeAmp > 0.15 then
+                stage.Position = UDim2.new(.5, (math.random() - .5) * 2 * shakeAmp, .5, (math.random() - .5) * 2 * shakeAmp)
+                shakeAmp = shakeAmp - shakeAmp * math.min(1, dt * 9)
+            elseif shakeAmp > 0 then
+                shakeAmp = 0; stage.Position = UDim2.fromScale(.5, .5)
+            end
+            -- vignette pulse
+            vigA = vigA + (vigTarget - vigA) * math.min(1, dt * 5)
+            local vp2 = vigA + (impacted and (0.07 * math.sin(t * 5.5)) or 0)
+            for _, f in ipairs(vig) do f.BackgroundTransparency = math.clamp(vp2, 0, 1) end
+            -- embers
+            for _, p in ipairs(embers) do
                 p.y = p.y - p.v * dt
                 if p.y < -0.02 then p.y = 1.02; p.x = math.random() end
-                p.f.Position = UDim2.fromScale(p.x, p.y)
-                if not exiting then
-                    p.f.BackgroundTransparency = 1 - p.al * (0.5 + 0.5 * math.sin(t * p.tw + p.ph))
+                p.f.Position = UDim2.fromScale(p.x + math.sin(t * 1.3 + p.ph) * p.sway, p.y)
+                if embersOn and not exiting then p.f.BackgroundTransparency = 1 - p.al * (0.5 + 0.5 * math.sin(t * p.tw + p.ph)) end
+            end
+            -- sparks
+            for i = #sparks, 1, -1 do
+                local s = sparks[i]
+                s.life = s.life - dt
+                if s.life <= 0 then
+                    s.f:Destroy(); table.remove(sparks, i)
+                else
+                    s.x = s.x + s.vx * dt; s.y = s.y + s.vy * dt
+                    local drag = math.max(0, 1 - 3.2 * dt)
+                    s.vx = s.vx * drag; s.vy = s.vy * drag + 90 * dt
+                    s.f.Position = px(s.x, s.y)
+                    s.f.BackgroundTransparency = 1 - math.clamp(s.life / (s.max * 0.6), 0, 1)
                 end
             end
-            for n, d in ipairs(dots) do
-                local a = t * (2.2 - n * 0.4) + n * 2.1
-                local tilt, phi = 0.5 + n * 0.45, n * 1.25
-                local ox, oy = math.cos(a) * 98, math.sin(a) * 98 * math.sin(tilt)
-                local z = math.sin(a) * math.cos(tilt)
-                d.Position = UDim2.new(.5, ox * math.cos(phi) - oy * math.sin(phi), .5, ox * math.sin(phi) + oy * math.cos(phi))
-                local sz = (n == 1 and 7 or 5) * (1 + z * 0.5)
-                d.Size = UDim2.fromOffset(sz, sz)
-                d.ZIndex = z > 0 and 5 or 0
-                if not exiting then d.BackgroundTransparency = math.clamp(0.35 - z * 0.4, 0, 0.9) end
+            -- chromatic glitch on the title / emblem letter
+            if impacted and not exiting then
+                if math.random() < 0.05 then glitch = (math.random() < 0.5 and -1 or 1) * math.random(3, 7) end
+                glitch = glitch * (1 - math.min(1, dt * 14))
+                local gx = 2 + glitch
+                for _, L in ipairs(letters) do L.gh.Position = UDim2.fromOffset(gx, 2) end
+                discGhost.Position = UDim2.new(.5, gx, .5, 2)
             end
         end)
 
-        ------------------------------------------------------------ title choreography
-        task.spawn(function()
-            task.wait(0.7)
-            for n, lb in ipairs(letters) do
-                if not alive then return end
-                tween(lb, 0.5, { Position = UDim2.fromOffset(0, 0), TextTransparency = 0 })
-                task.wait(0.07)
-            end
-            task.wait(0.15)
-            tween(sub, 0.6, { TextTransparency = 0 }, Enum.EasingStyle.Quad)
-            for n, lb in ipairs(letters) do          -- one shimmer wave
-                task.delay((n - 1) * 0.06, function()
-                    if not alive then return end
-                    tween(lb, 0.16, { Position = UDim2.fromOffset(0, -5), TextColor3 = Color3.fromRGB(165, 165, 178) }, Enum.EasingStyle.Quad)
-                    task.wait(0.16)
-                    if not alive then return end
-                    tween(lb, 0.3, { Position = UDim2.fromOffset(0, 0), TextColor3 = WHITE }, Enum.EasingStyle.Back)
+        ------------------------------------------------------------ PHASE 0: the void
+        vigTarget = 0.82
+        tween(line, 1.0, { Size = UDim2.fromOffset(math.max(SW * 0.8, 420), 1) }, Enum.EasingStyle.Quint)
+        for _, b in ipairs(brackets) do tween(b, 0.7, { BackgroundTransparency = 0.45 }, Enum.EasingStyle.Quad) end
+        tween(skipL, 0.6, { TextTransparency = 0.65 }, Enum.EasingStyle.Quad)
+        W(0.25)
+        embersOn = true
+        tween(ember, 0.45, { BackgroundTransparency = 0, Size = UDim2.fromOffset(9, 9) }, Enum.EasingStyle.Quint)
+        tween(emberGlow, 0.45, { Transparency = 0.45 }, Enum.EasingStyle.Quad)
+        W(0.5)
+
+        ------------------------------------------------------------ PHASE 1: three strikes (each one bigger)
+        local function strike(n)
+            if skip then return end
+            flash(CA, n == 1 and 0.6 or 0.42, 0.34)
+            sfx("Crack", n == 1 and 0.7 or 1, n == 1 and 1.2 or 0.9)
+            shatter(n == 1 and 4 or 8, 0.25, 0.35)
+            shake(n == 1 and 6 or 11)
+            bolts(n == 1 and 4 or 6, false, 0, CY, n == 1 and 170 or 230)
+            sparkBurst(n == 1 and 10 or 18, 260, 0, CY)
+            vigTarget = n == 1 and 0.62 or 0.5
+            tween(ember, 0.25, { Size = UDim2.fromOffset(9 + n * 5, 9 + n * 5) }, Enum.EasingStyle.Back)
+        end
+        strike(1); W(0.38)
+        strike(2); W(0.3)
+
+        ------------------------------------------------------------ PHASE 2: IMPACT (title stamped in)
+        if not skip then
+            impacted = true
+            vigTarget = 0.34
+            flash(WHITE, 0.04, 0.12)
+            task.delay(0.12, function() flash(CA, 0.3, 0.6) end)
+            sfx("Impact", 1.4, 0.85, 4)
+            sfx("Crack", 1, 0.7)
+            shatter(26, 0.55, 0.6)
+            shake(26)
+            bolts(13, true, 0, CY, math.max(SW, SH) * 0.5)
+            sparkBurst(54, 520, 0, CY)
+            speedLines(16)
+            shock(WHITE, 5, 0.55)
+            task.delay(0.07, function() shock(CA, 9, 0.8) end)
+            tween(ember, 0.15, { BackgroundTransparency = 1, Size = UDim2.fromOffset(2, 2) }, Enum.EasingStyle.Quad)
+            tween(emberGlow, 0.15, { Transparency = 1 })
+            coreS.Scale = 2.8
+            tween(coreS, 0.45, { Scale = 1 }, Enum.EasingStyle.Quint)
+            pulse:Play()
+            for i, L in ipairs(letters) do
+                task.delay((i - 1) * 0.03, function()
+                    tween(L.sc, 0.36, { Scale = 1 }, Enum.EasingStyle.Quint)
+                    tween(L.lb, 0.18, { TextTransparency = 0 })
+                    tween(L.gh, 0.18, { TextTransparency = 0.3 })
                 end)
             end
-        end)
+            W(0.5)
+            tween(sub, 0.5, { TextTransparency = 0 }, Enum.EasingStyle.Quad)
+            tween(barBg, 0.4, { BackgroundTransparency = 0.82 }, Enum.EasingStyle.Quad)
+            tween(pct, 0.4, { TextTransparency = 0 }, Enum.EasingStyle.Quad)
+            barHead.BackgroundTransparency = 0
+            for i, L in ipairs(letters) do                -- one blue-white shimmer wave
+                task.delay((i - 1) * 0.06, function()
+                    if not alive then return end
+                    tween(L.lb, 0.14, { Position = UDim2.fromOffset(0, -5), TextColor3 = CB }, Enum.EasingStyle.Quad)
+                    task.wait(0.14)
+                    if not alive then return end
+                    tween(L.lb, 0.3, { Position = UDim2.fromOffset(0, 0), TextColor3 = WHITE }, Enum.EasingStyle.Back)
+                end)
+            end
+        end
 
-        ------------------------------------------------------------ progress loop
-        local lastStep = 0
-        local start = os.clock()
+        ------------------------------------------------------------ PHASE 3: loading (+ ambient mini strikes)
+        task.spawn(function()
+            while alive and not exiting and not skip do
+                W(0.45 + math.random() * 0.55)
+                if alive and not exiting and not skip and impacted then
+                    bolts(2, false, 0, CY, 150)
+                    sfx("Crack", 0.35, 1.3 + math.random() * 0.5)
+                    shatter(2, 0.15, 0.25)
+                    shake(3)
+                    sparkBurst(5, 160, 0, CY)
+                end
+            end
+        end)
+        local lastStep, start = 0, os.clock()
         local function ease(a) return a < 0.5 and 4 * a * a * a or 1 - (-2 * a + 2) ^ 3 / 2 end
-        while true do
-            local a = math.clamp((os.clock() - start) / TOTAL, 0, 1)
+        while not skip do
+            local a = math.clamp((os.clock() - start) / LOAD, 0, 1)
             local e = ease(a)
             setProgress(e)
             barFill.Size = UDim2.fromScale(e, 1)
@@ -1550,53 +2056,64 @@ local function playIntro(self)
                     for n = 1, #str do
                         if lastStep ~= idx then return end
                         stepL.MaxVisibleGraphemes = n
-                        task.wait(0.02)
+                        task.wait(0.018)
                     end
                 end)
             end
             if a >= 1 then break end
             RunService.Heartbeat:Wait()
         end
-        setProgress(1)
-        pct.Text = "100%"
-        task.wait(0.25)
+        setProgress(1); barFill.Size = UDim2.fromScale(1, 1); pct.Text = "100%"
+        W(0.2)
 
-        ------------------------------------------------------------ exit: shockwave -> fade -> curtain opens
-        pulse:Cancel()
-        for _, tw in ipairs(waves) do tw:Cancel() end
-        tween(coreS, 0.5, { Scale = 1.3 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-        for n = 1, 3 do
-            local w = create("Frame", {
-                AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(.5, 0, .5, CY), Size = UDim2.fromOffset(60, 60),
-                BackgroundTransparency = 1, ZIndex = 6, Parent = stage,
-            })
-            corner(w, 500)
-            local ws = create("UIStroke", { Thickness = 2.5, Color = WHITE, Transparency = 0.1, Parent = w })
-            task.delay((n - 1) * 0.07, function()
-                tween(w, 0.7, { Size = UDim2.fromOffset(1100, 1100) }, Enum.EasingStyle.Quint)
-                tween(ws, 0.7, { Transparency = 1 })
-            end)
-        end
-        task.wait(0.22)
+        ------------------------------------------------------------ PHASE 4: final strike -> diagonal slash -> curtain splits
         exiting = true
+        pulse:Cancel()
+        if FINAL_STRIKE then
+            flash(CA, 0.15, 0.4)
+            task.delay(0.05, function() flash(WHITE, 0.2, 0.25) end)
+            sfx("Impact", 1.5, 0.75, 4)
+            sfx("Crack", 1, 0.8)
+            shatter(32, 0.7, 0.65)
+            shake(22)
+            bolts(14, true, 0, CY, math.max(SW, SH) * 0.55)
+            sparkBurst(60, 600, 0, CY)
+            speedLines(12)
+            shock(CA, 8, 0.7)
+            tween(coreS, 0.4, { Scale = 1.5 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+            task.wait(0.2)
+        else
+            -- straight to the cut: the scene just dims and the blade comes through (as in the reference clip)
+            tween(coreS, 0.16, { Scale = 1.15 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+            W(0.1)
+        end
 
         local seam = create("Frame", {
-            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.new(0, 0, 0, 2),
-            BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 203, Parent = root,
+            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.new(0, 0, 0, 5),
+            BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 203, Parent = curtain,
         })
-        tween(seam, 0.4, { Size = UDim2.new(1, 1200, 0, 2) }, Enum.EasingStyle.Quint)
-        tween(content, 0.45, { GroupTransparency = 1 }, Enum.EasingStyle.Quad)
-        task.wait(0.45)
-
-        tween(topH, 0.65, { Position = UDim2.new(.5, 0, -0.5, -620) }, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
-        tween(botH, 0.65, { Position = UDim2.new(.5, 0, 1.5, 620) }, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
-        tween(seam, 0.5, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
-        task.wait(0.7)
+        local seamGlow = create("UIStroke", { Thickness = 5, Color = CA, Transparency = 0.2, Parent = seam })
+        create("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, CA), ColorSequenceKeypoint.new(0.5, WHITE), ColorSequenceKeypoint.new(1, CB) }), Parent = seam })
+        sfx("Slash", 1.2, 0.9)
+        shatter(14, 0.5, 0.5)
+        tween(seam, 0.22, { Size = UDim2.new(1, 0, 0, 5) }, Enum.EasingStyle.Quint)
+        for _, e in ipairs(edges) do e.ed.BackgroundTransparency = 0; e.st.Transparency = 0.15 end
+        tween(content, 0.42, { GroupTransparency = 1 }, Enum.EasingStyle.Quad)
+        task.wait(0.3)
+        tween(topH, 0.7, { Position = UDim2.fromScale(0, -0.55) }, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+        tween(botH, 0.7, { Position = UDim2.fromScale(0, 1.05) }, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+        tween(seam, 0.55, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
+        tween(seamGlow, 0.55, { Transparency = 1 }, Enum.EasingStyle.Quad)
+        task.delay(0.35, function()
+            for _, e in ipairs(edges) do tween(e.ed, 0.3, { BackgroundTransparency = 1 }); tween(e.st, 0.3, { Transparency = 1 }) end
+        end)
+        task.wait(0.72)
     end
 
     pcall(body)                                   -- an intro error can never break the library
     alive = false
     if conn then conn:Disconnect() end
+    if skipConn then skipConn:Disconnect() end
     if root then root:Destroy() end
     g:Destroy()
     Intro.running = false
@@ -1611,96 +2128,315 @@ end
 ----------------------------------------------------------------------
 -- Config
 ----------------------------------------------------------------------
-function Yqantg:ListConfigs()
-    local out, seenN = {}, {}
-    do
-        for _, f in ipairs(Compat.listfiles(self.ConfigFolder)) do
-            local n = tostring(f):match("([^/\\]+)%.json$")
-            if n and n ~= "autoload" and not seenN[n] then seenN[n] = true; table.insert(out, n) end
+-- ===== CONFIG v3: typed text profiles ==============================================
+--   YqantgUI/profiles/<name>.yqcfg      one line per flag:  flag|T|value   (T = b n s k c j)
+--   header lines (#YQCFG / #saved / #place / #count / #sum) + checksum, auto .bak backup,
+--   share codes ("YQ3:...") via Yqantg:ExportConfig() / Yqantg:ImportConfig(code),
+--   old .json configs are still listed + loadable.
+--   Yqantg.ConfigPerGame = true  -> profiles are kept per game (PlaceId)
+local CFG_VER, CFG_EXT = 3, ".yqcfg"
+
+local function esc(s)
+    return (tostring(s):gsub("[%%|\r\n]", function(c) return ("%%%02X"):format(c:byte()) end))
+end
+local function unesc(s)
+    return (s:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end))
+end
+
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local B64R = {}
+for i = 1, 64 do B64R[B64:sub(i, i)] = i - 1 end
+local function b64enc(s)
+    local out = {}
+    for i = 1, #s, 3 do
+        local a, b, c = s:byte(i, i + 2)
+        local v = a * 65536 + (b or 0) * 256 + (c or 0)
+        local i1, i2, i3, i4 = math.floor(v / 262144) % 64, math.floor(v / 4096) % 64, math.floor(v / 64) % 64, v % 64
+        out[#out + 1] = B64:sub(i1 + 1, i1 + 1) .. B64:sub(i2 + 1, i2 + 1)
+            .. (b and B64:sub(i3 + 1, i3 + 1) or "=") .. (c and B64:sub(i4 + 1, i4 + 1) or "=")
+    end
+    return table.concat(out)
+end
+local function b64dec(s)
+    s = s:gsub("[^%w%+/=]", "")
+    local out = {}
+    for i = 1, #s, 4 do
+        local c1, c2, c3, c4 = s:sub(i, i), s:sub(i + 1, i + 1), s:sub(i + 2, i + 2), s:sub(i + 3, i + 3)
+        local v = (B64R[c1] or 0) * 262144 + (B64R[c2] or 0) * 4096 + (B64R[c3] or 0) * 64 + (B64R[c4] or 0)
+        out[#out + 1] = string.char(math.floor(v / 65536) % 256)
+        if c3 ~= "=" and c3 ~= "" then out[#out + 1] = string.char(math.floor(v / 256) % 256) end
+        if c4 ~= "=" and c4 ~= "" then out[#out + 1] = string.char(v % 256) end
+    end
+    return table.concat(out)
+end
+
+local function checksum(str)
+    local a, b = 1, 0
+    for i = 1, #str do
+        a = (a + str:byte(i)) % 65521
+        b = (b + a) % 65521
+    end
+    return ("%04x%04x"):format(b, a)
+end
+
+local function encodeValue(v, opt)
+    local tv = typeof(v)
+    if tv == "boolean" then return "b|" .. (v and "1" or "0")
+    elseif tv == "number" then
+        if v ~= v or v == math.huge or v == -math.huge then return nil end
+        return "n|" .. ("%.14g"):format(v)
+    elseif tv == "string" then return "s|" .. esc(v)
+    elseif tv == "EnumItem" then return "k|" .. v.Name
+    elseif tv == "Color3" then return "c|" .. ("%.5f,%.5f,%.5f,%.4f"):format(v.R, v.G, v.B, (opt and tonumber(opt.Alpha)) or 0)
+    elseif tv == "table" then
+        local ok, js = pcall(HttpService.JSONEncode, HttpService, v)
+        if ok then return "j|" .. esc(js) end
+    end
+    return nil
+end
+
+local function decodeValue(t, p)
+    if t == "b" then return p == "1"
+    elseif t == "n" then return tonumber(p)
+    elseif t == "s" then return unesc(p)
+    elseif t == "k" then return Enum.KeyCode[p]
+    elseif t == "c" then
+        local r, g, b, a = p:match("^([^,]+),([^,]+),([^,]+),([^,]+)$")
+        return Color3.new(tonumber(r), tonumber(g), tonumber(b)), tonumber(a)
+    elseif t == "j" then return HttpService:JSONDecode(unesc(p))
+    end
+end
+
+local function parseConfig(text)
+    local meta, vals, body = {}, {}, {}
+    for line in (tostring(text) .. "\n"):gmatch("([^\n]*)\n") do
+        line = line:gsub("\r$", "")
+        if line:sub(1, 1) == "#" then
+            local k, v = line:match("^#(%w+)%s?(.*)$")
+            if k then meta[k] = v end
+        elseif line ~= "" then
+            body[#body + 1] = line
+            local flag, t, p = line:match("^([^|]*)|(%a)|(.*)$")
+            if flag then vals[#vals + 1] = { unesc(flag), t, p } end
         end
     end
+    return meta, vals, table.concat(body, "\n")
+end
+
+local function cfgDir(self)
+    local d = self.ConfigFolder .. "/profiles"
+    if self.ConfigPerGame then d = d .. "/" .. tostring(game.PlaceId) end
+    return d
+end
+
+function Yqantg:_encodeConfig(name)
+    local flags = {}
+    for flag in pairs(self.Flags) do flags[#flags + 1] = tostring(flag) end
+    table.sort(flags)
+    local lines = {}
+    for _, flag in ipairs(flags) do
+        local opt = self.Options[flag]
+        if not (opt and opt.NoSave) then
+            local enc = encodeValue(self.Flags[flag], opt)
+            if enc then lines[#lines + 1] = esc(flag) .. "|" .. enc end
+        end
+    end
+    local body = table.concat(lines, "\n")
+    local head = {
+        "#YQCFG " .. CFG_VER, "#name " .. esc(name or "export"), "#saved " .. os.time(),
+        "#place " .. tostring(game.PlaceId), "#count " .. #lines, "#sum " .. checksum(body),
+    }
+    return table.concat(head, "\n") .. "\n" .. body, #lines
+end
+
+local function applyVals(self, vals, async)
+    local n = 0
+    local function one(e)
+        local opt = self.Options[e[1]]
+        if opt then
+            local ok = pcall(function()
+                local v, alpha = decodeValue(e[2], e[3])
+                if v == nil and e[2] ~= "b" then return end
+                if e[2] == "c" and alpha and alpha > 0 then opt:Set(v, false, alpha) else opt:Set(v) end
+            end)
+            if ok then n = n + 1 end
+        end
+    end
+    if not async then
+        for _, e in ipairs(vals) do one(e) end
+        return n
+    end
+    -- ASYNC: spread the work over many frames (~3ms budget each) so tweens + callbacks
+    -- from dozens of options never land in the same frame (that was the 1-2-3 lag spikes).
+    self._applyTok = (self._applyTok or 0) + 1
+    local my = self._applyTok
+    task.spawn(function()
+        local t0 = os.clock()
+        for _, e in ipairs(vals) do
+            if my ~= self._applyTok or self._unloaded then return end
+            one(e)
+            if os.clock() - t0 > 0.003 then
+                task.wait()
+                t0 = os.clock()
+            end
+        end
+    end)
+    return #vals
+end
+
+-- returns meta, vals, status ("ok" | "corrupt")
+local function readProfile(path)
+    if not Compat.isfile(path) then return nil end
+    local text = Compat.readfile(path)
+    if not text then return nil end
+    local meta, vals, body = parseConfig(text)
+    if meta.sum and meta.sum ~= checksum(body) then return meta, vals, "corrupt" end
+    return meta, vals, "ok"
+end
+
+function Yqantg:ListConfigs()
+    local out, seen = {}, {}
+    local function add(n) if n and n ~= "autoload" and not seen[n] then seen[n] = true; out[#out + 1] = n end end
+    for _, f in ipairs(Compat.listfiles(cfgDir(self))) do add(tostring(f):match("([^/\\]+)%.yqcfg$")) end
+    for _, f in ipairs(Compat.listfiles(self.ConfigFolder)) do add(tostring(f):match("([^/\\]+)%.json$")) end   -- v2 configs
+    table.sort(out)
     return out
+end
+
+function Yqantg:GetConfigInfo(name)
+    if not name then return nil end
+    local path = cfgDir(self) .. "/" .. name .. CFG_EXT
+    local meta = readProfile(path)
+    if meta then
+        return { name = name, saved = tonumber(meta.saved), count = tonumber(meta.count), place = meta.place, legacy = false }
+    end
+    if Compat.isfile(self.ConfigFolder .. "/" .. name .. ".json") then return { name = name, legacy = true } end
 end
 
 function Yqantg:SaveConfig(name)
     if not name or name == "" then return false end
-    local data = {}
-    for flag, v in pairs(self.Flags) do
-        local opt = self.Options[flag]
-        if typeof(v) == "EnumItem" then data[flag] = { __enum = v.Name }
-        elseif typeof(v) == "Color3" then data[flag] = { __c3 = { v.R, v.G, v.B }, a = opt and opt.Alpha }
-        elseif type(v) ~= "userdata" and not (opt and opt.NoSave) then data[flag] = v end
+    name = tostring(name):gsub("[^%w%-%_ %.]", "_")
+    local dir = cfgDir(self)
+    Compat.makefolder(dir)
+    local path = dir .. "/" .. name .. CFG_EXT
+    -- keep the previous version as .bak (used automatically if the new file is ever damaged)
+    if Compat.isfile(path) then
+        local old = Compat.readfile(path)
+        if old then Compat.writefile(path .. ".bak", old) end
     end
-    Compat.makefolder(self.ConfigFolder)
-    local ok = Compat.writefile(self.ConfigFolder .. "/" .. name .. ".json", HttpService:JSONEncode(data))
-    return ok
+    local text = self:_encodeConfig(name)
+    local ok = Compat.writefile(path, text)
+    return ok and name or false
 end
 
-function Yqantg:LoadConfig(name)
+function Yqantg:LoadConfig(name, async)
     if not name then return false end
-    local path = self.ConfigFolder .. "/" .. name .. ".json"
-    if not Compat.isfile(path) then return false end
-    local ok, data = pcall(function() return HttpService:JSONDecode(Compat.readfile(path)) end)
-    if not ok then return false end
-    for flag, v in pairs(data) do
-        local opt = self.Options[flag]
-        if opt then
-            pcall(function()
-                local alpha
-                if type(v) == "table" and v.__enum then v = Enum.KeyCode[v.__enum]
-                elseif type(v) == "table" and v.__c3 then alpha = tonumber(v.a); v = Color3.new(v.__c3[1], v.__c3[2], v.__c3[3]) end
-                if alpha then opt:Set(v, false, alpha) else opt:Set(v) end
-            end)
-        end
+    local path = cfgDir(self) .. "/" .. name .. CFG_EXT
+    local meta, vals, status = readProfile(path)
+    if status == "corrupt" then
+        local m2, v2, s2 = readProfile(path .. ".bak")
+        if s2 == "ok" then meta, vals, status = m2, v2, s2 end
     end
-    return true
+    if vals and status == "ok" then
+        applyVals(self, vals, async)
+        return true
+    end
+    -- v2 .json fallback
+    local legacy = self.ConfigFolder .. "/" .. name .. ".json"
+    if Compat.isfile(legacy) then
+        local ok, data = pcall(function() return HttpService:JSONDecode(Compat.readfile(legacy)) end)
+        if not ok or type(data) ~= "table" then return false end
+        for flag, v in pairs(data) do
+            local opt = self.Options[flag]
+            if opt then
+                pcall(function()
+                    local alpha
+                    if type(v) == "table" and v.__enum then v = Enum.KeyCode[v.__enum]
+                    elseif type(v) == "table" and v.__c3 then alpha = tonumber(v.a); v = Color3.new(v.__c3[1], v.__c3[2], v.__c3[3]) end
+                    if alpha then opt:Set(v, false, alpha) else opt:Set(v) end
+                end)
+            end
+        end
+        return true
+    end
+    return false
 end
 
 function Yqantg:DeleteConfig(name)
     if not name then return false end
-    local path = self.ConfigFolder .. "/" .. name .. ".json"
-    if not Compat.isfile(path) then return false end
-    return Compat.delfile(path)
+    local path = cfgDir(self) .. "/" .. name .. CFG_EXT
+    local any = false
+    for _, p in ipairs({ path, path .. ".bak", self.ConfigFolder .. "/" .. name .. ".json" }) do
+        if Compat.isfile(p) then Compat.delfile(p); any = true end
+    end
+    return any
+end
+
+-- share code: "YQ3:" + base64(profile text). Copy it, send it, paste it into ImportConfig.
+function Yqantg:ExportConfig()
+    return "YQ3:" .. b64enc((self:_encodeConfig("shared")))
+end
+
+function Yqantg:ImportConfig(code)
+    if type(code) ~= "string" then return false end
+    code = code:gsub("%s", "")
+    if code:sub(1, 4) ~= "YQ3:" then return false end
+    local ok, text = pcall(b64dec, code:sub(5))
+    if not ok then return false end
+    local meta, vals, body = parseConfig(text)
+    if meta.sum and meta.sum ~= checksum(body) then return false end
+    return applyVals(self, vals) > 0
 end
 
 function Yqantg:SetAutoLoad(name)
-    local path = self.ConfigFolder .. "/autoload.txt"
-    Compat.makefolder(self.ConfigFolder)
+    local dir = cfgDir(self)
+    local path = dir .. "/_autoload"
+    Compat.makefolder(dir)
     if name and name ~= "" then
         return (Compat.writefile(path, name))
     end
     if Compat.isfile(path) then Compat.delfile(path) end
+    local legacy = self.ConfigFolder .. "/autoload.txt"
+    if Compat.isfile(legacy) then Compat.delfile(legacy) end
     return true
 end
 
 function Yqantg:GetAutoLoad()
-    local path = self.ConfigFolder .. "/autoload.txt"
-    if Compat.isfile(path) then
-        local n = Compat.readfile(path)
-        if n and n ~= "" then return n end
+    for _, path in ipairs({ cfgDir(self) .. "/_autoload", self.ConfigFolder .. "/autoload.txt" }) do
+        if Compat.isfile(path) then
+            local n = Compat.readfile(path)
+            if n and n ~= "" then return n end
+        end
     end
 end
 
 function Yqantg:LoadAuto()
     self._autoDone = true
     local n = self:GetAutoLoad()
-    return n and self:LoadConfig(n) or false
+    return n and self:LoadConfig(n, true) or false
 end
 
 -- runs LoadAuto once, a moment after the last element was created
--- (every element registers here, so it works whatever order your script builds the UI in)
 function Yqantg:_queueAuto()
     if self._autoDone or self._unloaded or self.AutoLoad == false then return end
     self._autoTok = (self._autoTok or 0) + 1
     local my = self._autoTok
-    task.delay(0.9, function()
+    task.spawn(function()
+        task.wait(1.5)   -- let intro / open animation / image downloads finish first
+        -- then wait until the game is actually running smoothly (12 good frames in a row)
+        local good, waited = 0, 0
+        while good < 12 and waited < 6 do
+            local dt = task.wait()
+            waited = waited + dt
+            if dt < 0.04 then good = good + 1 else good = 0 end
+        end
         if my ~= self._autoTok or self._autoDone or self._unloaded or self.AutoLoad == false then return end
         local n = self:GetAutoLoad()
         if not n then return end
         if self:LoadAuto() then
-            self:Notify({ Title = "Auto-load", Content = "Loaded config: " .. tostring(n), Type = "Success" })
+            self:Notify({ Title = "Auto-load", Content = "Loaded profile: " .. tostring(n), Type = "Success" })
         else
-            self:Notify({ Title = "Auto-load failed", Content = "Config not found: " .. tostring(n), Type = "Warning" })
+            self:Notify({ Title = "Auto-load failed", Content = "Profile not found: " .. tostring(n), Type = "Warning" })
         end
     end)
 end
@@ -1851,20 +2587,31 @@ local function newRow(section, height)
     })
     bind(row, "BackgroundColor3", "Element")
     row.ClipsDescendants = true
-    corner(row, 10)
+    corner(row, 6)
+    if HY() then row.BackgroundTransparency = 0.38 end   -- frosted glass tile
     local sh = sheen(row, 90, 228)
     local st = stroke(row, "Stroke", 1, 0.66)
-    bevelGrad(st)
+    local stBev = bevelGrad(st)
+    local GL = HY()                                        -- every element row is matte-gray Liquid Glass
+    if GL then glassSkin(row, { grad = sh, stroke = st, strokeGrad = stBev, strength = 0.9 }) end
+    -- HUD speed-lines on the right edge
+    for n = 0, (HY() and -1 or 1) do
+        local sl = create("Frame", {
+            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(1, -10 - n * 8, .5, 0), Size = UDim2.fromOffset(2 - n, 56),
+            Rotation = 20, BackgroundTransparency = 0.9 + n * 0.04, BorderSizePixel = 0, Parent = row,
+        })
+        bind(sl, "BackgroundColor3", "Accent")
+    end
     local pop = create("UIScale", { Parent = row })
     ROWPOP[row] = pop
     local pip = create("Frame", {
         AnchorPoint = Vector2.new(0, .5), Position = UDim2.new(0, 0, 0, (height > 0 and height or 34) / 2),
-        Size = UDim2.fromOffset(2, 0), BorderSizePixel = 0, ZIndex = 3, LayoutOrder = -1, Parent = row,
+        Size = UDim2.fromOffset(3, 0), BorderSizePixel = 0, ZIndex = 3, LayoutOrder = -1, Parent = row,
     })
     bind(pip, "BackgroundColor3", "Accent")
     row.MouseEnter:Connect(function()
-        tween(st, 0.18, { Color = resolve("Accent"), Transparency = 0.3 })
-        tween(pip, 0.25, { Size = UDim2.fromOffset(2, 16) }, Enum.EasingStyle.Back)
+        tween(st, 0.18, { Color = resolve("Accent"), Transparency = GL and 0 or 0.3 })
+        tween(pip, 0.25, { Size = UDim2.fromOffset(3, 20) }, Enum.EasingStyle.Back)
         tween(pop, 0.3, { Scale = 1.01 }, Enum.EasingStyle.Back)
     end)
     row.MouseMoved:Connect(function(x)
@@ -1873,8 +2620,8 @@ local function newRow(section, height)
         sh.Rotation = 90 + (rel - 0.5) * 70 * Yqantg.Depth
     end)
     row.MouseLeave:Connect(function()
-        tween(st, 0.2, { Color = resolve("Stroke"), Transparency = 0.66 })
-        tween(pip, 0.2, { Size = UDim2.fromOffset(2, 0) })
+        tween(st, 0.2, { Color = GL and Yqantg.Glass.Edge or resolve("Stroke"), Transparency = GL and 0 or 0.66 })
+        tween(pip, 0.2, { Size = UDim2.fromOffset(3, 0) })
         tween(pop, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
         tween(sh, 0.35, { Rotation = 90 })
     end)
@@ -1932,7 +2679,7 @@ function Section:AddLabel(str)
     local obj = { Type = "Label" }
     local row = create("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = self.Body })
     local l = text(row, str or "", 12, "SubText", Enum.Font.Gotham)
-    l.Size = UDim2.new(1, -8, 0, 0); l.Position = UDim2.fromOffset(4, 0)
+    l.Size = UDim2.new(1, -20, 0, 0); l.Position = UDim2.fromOffset(10, 0)
     l.AutomaticSize = Enum.AutomaticSize.Y; l.TextWrapped = true; l.TextTruncate = Enum.TextTruncate.None
     function obj:Set(s) l.Text = s end
     function obj:SetVisible(b) row.Visible = b end
@@ -1941,17 +2688,33 @@ end
 
 ---------------------------------------------------------------- Paragraph
 function Section:AddParagraph(o)
+    o = o or {}
     local obj = { Type = "Paragraph" }
     local row = newRow(self, 0)
     row.AutomaticSize = Enum.AutomaticSize.Y
-    create("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = row })
-    create("UIListLayout", { Padding = UDim.new(0, 3), Parent = row })
-    local t = text(row, o.Title or "", 13, "Text", Enum.Font.GothamBold)
-    t.Size = UDim2.new(1, 0, 0, 16)
-    local c = text(row, o.Content or "", 11, "SubText", Enum.Font.Gotham)
-    c.Size = UDim2.new(1, 0, 0, 0); c.AutomaticSize = Enum.AutomaticSize.Y
+    -- newRow adds rotated "speed-line" frames (56px tall); inside a list layout they were stacked
+    -- vertically and made the paragraph huge -> drop them here, the stroke + pip are enough
+    for _, ch in ipairs(row:GetChildren()) do
+        if ch:IsA("Frame") and ch.Rotation ~= 0 then ch:Destroy() end
+    end
+    create("UISizeConstraint", { MinSize = Vector2.new(0, 34), Parent = row })
+    -- content lives in its own holder so only the text decides the height
+    local holder = create("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = row })
+    local pad = create("UIPadding", { PaddingTop = UDim.new(0, 7), PaddingBottom = UDim.new(0, 7), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = holder })
+    create("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder, Parent = holder })
+    local t = text(holder, o.Title or "", 13, "Text", Enum.Font.GothamBold)
+    t.Size = UDim2.new(1, 0, 0, 16); t.LayoutOrder = 1
+    local c = text(holder, o.Content or "", 11, "SubText", Enum.Font.Gotham)
+    c.Size = UDim2.new(1, 0, 0, 0); c.AutomaticSize = Enum.AutomaticSize.Y; c.LayoutOrder = 2
     c.TextWrapped = true; c.TextTruncate = Enum.TextTruncate.None
-    function obj:Set(title, content) t.Text = title or t.Text; c.Text = content or c.Text end
+    local function fit()
+        local empty = (c.Text == "")
+        c.Visible = not empty
+        local v = empty and 9 or 7           -- title-only paragraph = same height as a normal button
+        pad.PaddingTop, pad.PaddingBottom = UDim.new(0, v), UDim.new(0, v)
+    end
+    fit()
+    function obj:Set(title, content) t.Text = title or t.Text; c.Text = content or c.Text; fit() end
     function obj:SetVisible(b) row.Visible = b end
     return obj
 end
@@ -1962,93 +2725,85 @@ function Section:AddDivider()
     bind(d, "BackgroundColor3", "Stroke")
 end
 
----------------------------------------------------------------- Button (3D keycap)
+---------------------------------------------------------------- Button (neon slash)
 function Section:AddButton(o)
     local obj = { Type = "Button" }
     local wrap = create("Frame", { Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, Parent = self.Body })
     tileUp(self, wrap, "button", 34)
-    -- extruded base (the "side" of the key)
-    local base = create("Frame", {
-        Position = UDim2.fromOffset(0, 3), Size = UDim2.new(1, 0, 0, 31), BorderSizePixel = 0, ZIndex = 1, Parent = wrap,
-    })
-    bind(base, "BackgroundColor3", "Element")
-    corner(base, 10)
-    local baseGlow = stroke(base, "Stroke", 1, 0.35)
     local btn = create("TextButton", {
-        Size = UDim2.new(1, 0, 0, 31), BackgroundColor3 = WHITE, BorderSizePixel = 0,
-        AutoButtonColor = false, Text = "", ClipsDescendants = true, ZIndex = 2, Parent = wrap,
+        Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, AutoButtonColor = false, Text = "",
+        ClipsDescendants = true, ZIndex = 2, Parent = wrap,
     })
-    corner(btn, 10)
-    gradient(btn, "BtnGrad").Rotation = 90
-    local bst, _, bh = glowStroke(btn, 1.2, 70, 0.6, { idle = true, gate = gateOf(self) })
+    corner(btn, 500)
+    liquidGlass(btn)                                   -- liquid glass pill
+    local bst, _, bh = glowStroke(btn, 1.2, 80, 1, { idle = true, gate = gateOf(self) })   -- accent rim only shows on hover
     local bs = create("UIScale", { Parent = btn })
-    local shade = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0, Parent = btn })
-    corner(shade, 10)
-    -- top specular edge (light hits the upper lip of the key)
-    local lip = create("Frame", { Position = UDim2.fromOffset(8, 1), Size = UDim2.new(1, -16, 0, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 0.8, BorderSizePixel = 0, ZIndex = 3, Parent = btn })
-    local shine = create("Frame", {
-        AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(0, -40, .5, 0), Size = UDim2.new(0, 24, 2.4, 0),
-        Rotation = 20, BackgroundColor3 = WHITE, BackgroundTransparency = 0.86, BorderSizePixel = 0, ZIndex = 2, Parent = btn,
+    ROWPOP[wrap] = bs
+
+    -- accent fill that sweeps in from the left on hover
+    local fill = create("Frame", { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = WHITE, BackgroundTransparency = 0.8, BorderSizePixel = 0, ZIndex = 2, Parent = btn })
+    corner(fill, 500); gradient(fill, "AccentGrad")
+
+    -- slashed accent plate with the chevron
+    local plate = create("Frame", { Size = UDim2.new(0, 30, 1, 0), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 3, Parent = btn })
+    gradient(plate, "AccentGrad").Rotation = 90
+    local cut = create("Frame", {
+        AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(1, 0, .5, 0), Size = UDim2.new(0, 10, 2, 0),
+        Rotation = 18, BorderSizePixel = 0, ZIndex = 4, Parent = plate,
     })
+    bind(cut, "BackgroundColor3", "Element")
+    local CX0, CX1 = 12, 16
+    if HY() then
+        -- HyperOS: no slash plate, a round accent badge with the chevron instead
+        plate.BackgroundTransparency = 1
+        cut.Visible = false
+        CX0, CX1 = 19, 22
+        local badge = create("Frame", { AnchorPoint = Vector2.new(0, .5), Position = UDim2.new(0, 8, .5, 0), Size = UDim2.fromOffset(22, 22), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 4, Parent = plate })
+        corner(badge, 100)
+        gradient(badge, "AccentGrad").Rotation = 45
+    end
+    local chev = drawIcon(plate, "right", { size = 10, color = HY() and WHITE or BLACK, pos = UDim2.new(0, CX0, .5, 0), thick = 1.9, z = 5 })
+
+    -- speed lines on the right (decoration)
+    for n = 0, (HY() and -1 or 2) do
+        local sl = create("Frame", {
+            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(1, -14 - n * 7, .5, 0), Size = UDim2.new(0, 2, 1.6, 0),
+            Rotation = 18, BackgroundColor3 = WHITE, BackgroundTransparency = 0.9 - n * 0.02, BorderSizePixel = 0, ZIndex = 3, Parent = btn,
+        })
+        bind(sl, "BackgroundColor3", "Accent")
+    end
+
     local l = create("TextLabel", {
-        BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = o.Name or "Button",
-        TextColor3 = WHITE, TextSize = 13, Font = Enum.Font.GothamBold, ZIndex = 4,
-        TextXAlignment = Enum.TextXAlignment.Left, Parent = btn,
+        BackgroundTransparency = 1, Position = UDim2.fromOffset(44, 0), Size = UDim2.new(1, -60, 1, 0), Text = o.Name or "Button",
+        TextSize = 13, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 5, Parent = btn,
     })
-    create("UIPadding", { PaddingLeft = UDim.new(0, 12), Parent = l })
-    local chev = drawIcon(btn, "right", { size = 10, color = WHITE, pos = UDim2.new(1, -14, .5, 0), thick = 1.6, z = 4 })
-    chev.GroupTransparency = 0.35
+    bind(l, "TextColor3", "Text")
+
     local sc = self.Tab.Window._scaleObj
-    local FACE = {
-        rest  = UDim2.fromOffset(0, 0),
-        hover = UDim2.fromOffset(0, -1),
-        press = UDim2.fromOffset(0, 3),
-    }
     btn.MouseEnter:Connect(function()
         bh.entry.on = true
-        tween(btn, 0.2, { Position = FACE.hover }, Enum.EasingStyle.Back)
-        tween(shade, 0.2, { BackgroundTransparency = 0.94 })
-        tween(bst, 0.2, { Transparency = 0 })
-        tween(baseGlow, 0.2, { Transparency = 0.1 })
-        shine.Position = UDim2.new(0, -40, .5, 0)
-        tween(shine, 0.7, { Position = UDim2.new(1, 40, .5, 0) }, Enum.EasingStyle.Quad)
-    end)
-    btn.MouseMoved:Connect(function(x, y)
-        -- label drifts opposite to the cursor -> parallax inside the key
-        local rx = math.clamp((x - btn.AbsolutePosition.X) / math.max(btn.AbsoluteSize.X, 1), 0, 1)
-        local ry = math.clamp((y - btn.AbsolutePosition.Y) / math.max(btn.AbsoluteSize.Y, 1), 0, 1)
-        l.Position = UDim2.fromOffset(-(rx - 0.5) * 6 * Yqantg.Depth, -(ry - 0.5) * 4 * Yqantg.Depth)
+        tween(bst, 0.2, { Transparency = 0.35 })
+        tween(fill, 0.35, { Size = UDim2.new(1, 0, 1, 0) }, Enum.EasingStyle.Quint)
+        tween(plate, 0.25, { Size = UDim2.new(0, 38, 1, 0) }, Enum.EasingStyle.Back)
+        tween(chev, 0.25, { Position = UDim2.new(0, CX1, .5, 0) }, Enum.EasingStyle.Back)
+        tween(l, 0.25, { Position = UDim2.fromOffset(50, 0) }, Enum.EasingStyle.Back)
     end)
     btn.MouseLeave:Connect(function()
         bh.entry.on = false
-        tween(btn, 0.3, { Position = FACE.rest }, Enum.EasingStyle.Back)
+        tween(bst, 0.25, { Transparency = 1 })
+        tween(fill, 0.3, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Quint)
+        tween(plate, 0.25, { Size = UDim2.new(0, 30, 1, 0) }, Enum.EasingStyle.Back)
+        tween(chev, 0.25, { Position = UDim2.new(0, CX0, .5, 0) }, Enum.EasingStyle.Back)
+        tween(l, 0.25, { Position = UDim2.fromOffset(44, 0) }, Enum.EasingStyle.Back)
         tween(bs, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
-        tween(shade, 0.2, { BackgroundTransparency = 1 })
-        tween(bst, 0.25, { Transparency = 0.6 })
-        tween(baseGlow, 0.25, { Transparency = 0.35 })
-        tween(l, 0.25, { Position = UDim2.fromOffset(0, 0) }, Enum.EasingStyle.Back)
     end)
     btn.MouseButton1Down:Connect(function(x)
-        tween(btn, 0.06, { Position = FACE.press }, Enum.EasingStyle.Quad)
-        tween(shade, 0.08, { BackgroundTransparency = 0.8 })
-        tween(bs, 0.1, { Scale = 0.975 })
-        local s = sc and sc.Scale or 1
-        local rx = (x - btn.AbsolutePosition.X) / s
-        local d = (btn.AbsoluteSize.X / s) * 2.2
-        local r = create("Frame", {
-            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(rx, 15), Size = UDim2.fromOffset(0, 0),
-            BackgroundColor3 = WHITE, BackgroundTransparency = 0.7, BorderSizePixel = 0, ZIndex = 3, Parent = btn,
-        })
-        corner(r, 400)
-        tween(r, 0.55, { Size = UDim2.fromOffset(d, d), BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
-        task.delay(0.6, function() r:Destroy() end)
+        tween(bs, 0.08, { Scale = 0.965 })
+        ripple(btn, x, sc, 0.7)
     end)
-    btn.MouseButton1Up:Connect(function()
-        tween(btn, 0.4, { Position = FACE.hover }, Enum.EasingStyle.Back)
-    end)
+    btn.MouseButton1Up:Connect(function() tween(bs, 0.35, { Scale = 1 }, Enum.EasingStyle.Back) end)
     btn.MouseButton1Click:Connect(function()
-        tween(bs, 0.4, { Scale = 1 }, Enum.EasingStyle.Back)
-        tween(shade, 0.15, { BackgroundTransparency = 0.94 })
         Yqantg:_sfx("Click")
         if o.Callback then task.spawn(o.Callback) end
     end)
@@ -2058,57 +2813,62 @@ function Section:AddButton(o)
     return obj
 end
 
----------------------------------------------------------------- Toggle
+---------------------------------------------------------------- Toggle (neon capsule + lit row)
 function Section:AddToggle(o)
     local obj = { Type = "Toggle", Value = o.Default == true }
     local row = newRow(self, 34)
     tileUp(self, row, "toggle", 34)
     local tiles = self.Tiles == true
+
+    -- lit row: accent wash + bright left edge when ON
+    local tint = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0, Parent = row })
+    gradient(tint, "AccentGrad", NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 1) }))
+    local edge = create("Frame", { Size = UDim2.new(0, 3, 1, 0), BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0, Parent = row })
+    gradient(edge, "AccentGrad").Rotation = 90
+    if HY() then edge.Visible = false end
+
     local l = text(row, o.Name or "Toggle", 13)
-    if tiles then
-        l.Position = UDim2.fromOffset(12, 0); l.Size = UDim2.new(1, -64, 1, 0)
-    else
-        l.Position = UDim2.fromOffset(54, 0); l.Size = UDim2.new(1, -100, 1, 0)
-    end
+    l.Position = UDim2.fromOffset(12, 0); l.Size = UDim2.new(1, tiles and -62 or -108, 1, 0)
 
     local track = create("Frame", {
-        AnchorPoint = tiles and Vector2.new(1, .5) or Vector2.new(0, .5),
-        Position = tiles and UDim2.new(1, -10, .5, 0) or UDim2.new(0, 10, .5, 0),
-        Size = UDim2.fromOffset(34, 18), BorderSizePixel = 0, Parent = row,
+        AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -10, .5, 0),
+        Size = HY() and UDim2.fromOffset(44, 24) or UDim2.fromOffset(38, 18), BorderSizePixel = 0, Parent = row,
     })
-    corner(track, 9)
-    gradient(track, "AccentGrad")
+    bind(track, "BackgroundColor3", "Panel")
+    corner(track, HY() and 100 or 4)
+    local tfill = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0, Parent = track })
+    corner(tfill, HY() and 100 or 4)
+    gradient(tfill, "AccentGrad")
     local ts = stroke(track, "Stroke", 1, 0.2)
     local knob = create("Frame", {
-        AnchorPoint = Vector2.new(0, .5), Position = UDim2.new(0, 3, .5, 0),
-        Size = UDim2.fromOffset(12, 12), BorderSizePixel = 0, Parent = track,
+        AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(0, HY() and 14 or 11, .5, 0),
+        Size = HY() and UDim2.fromOffset(18, 18) or UDim2.fromOffset(10, 10),
+        Rotation = HY() and 0 or 45, BorderSizePixel = 0, ZIndex = 2, Parent = track,
     })
-    corner(knob, 6)
-    -- sphere shading + specular dot
-    create("UIGradient", { Color = ColorSequence.new(WHITE, Color3.fromRGB(150, 150, 150)), Rotation = 90, Parent = knob })
-    stroke(knob, "Bg", 1, 0.3)
-    local spec = create("Frame", { Position = UDim2.fromOffset(3, 2), Size = UDim2.fromOffset(5, 3), BackgroundColor3 = WHITE, BackgroundTransparency = 0.5, BorderSizePixel = 0, Parent = knob })
-    corner(spec, 2)
+    corner(knob, HY() and 100 or 2)
+
     local tag = text(row, "", 10, "SubText", Enum.Font.GothamBold)
-    tag.AnchorPoint = Vector2.new(1, .5); tag.Position = UDim2.new(1, -10, .5, 0)
+    tag.AnchorPoint = Vector2.new(1, .5); tag.Position = UDim2.new(1, -56, .5, 0)
     tag.Size = UDim2.fromOffset(34, 14); tag.TextXAlignment = Enum.TextXAlignment.Right
     tag.Visible = not tiles
-    local click = create("TextButton", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "", Parent = row })
+    local click = create("TextButton", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "", ZIndex = 5, Parent = row })
 
-    local function render(animate)
+    local function render(anim)
         local on = obj.Value
-        tween(track, 0.25, { BackgroundColor3 = on and WHITE or resolve("Panel") })
-        tween(ts, 0.25, { Transparency = on and 1 or 0.2 })
+        local d = anim and 0.25 or 0
+        tween(tfill, d, { BackgroundTransparency = on and 0 or 1 })
+        tween(tint, d, { BackgroundTransparency = on and 0 or 1 })
+        tween(edge, d, { BackgroundTransparency = on and 0 or 1 })
+        tween(ts, d, { Color = on and resolve("Accent") or resolve("Stroke"), Transparency = on and 0.05 or 0.2 })
         tag.Text = on and "ON" or "OFF"
-        tween(tag, 0.25, { TextColor3 = on and resolve("Accent") or resolve("SubText") })
-        tween(knob, animate and 0.4 or 0, {
-            Position = on and UDim2.new(1, -15, .5, 0) or UDim2.new(0, 3, .5, 0),
-            BackgroundColor3 = on and Color3.fromRGB(10, 10, 12) or resolve("SubText"),
+        tween(tag, d, { TextColor3 = on and resolve("Accent") or resolve("SubText") })
+        tween(l, d, { TextColor3 = on and resolve("Accent") or resolve("Text") })
+        local k = HY() and 14 or 11
+        tween(knob, anim and 0.4 or 0, {
+            Position = on and UDim2.new(1, -k, .5, 0) or UDim2.new(0, k, .5, 0),
+            BackgroundColor3 = HY() and WHITE or (on and BLACK or resolve("SubText")),
+            Rotation = HY() and 0 or (on and 225 or 45),
         }, Enum.EasingStyle.Back)
-        if animate then
-            knob.Size = UDim2.fromOffset(16, 12)
-            tween(knob, 0.4, { Size = UDim2.fromOffset(12, 12) }, Enum.EasingStyle.Back)
-        end
     end
     onTheme(function() render(false) end)
 
@@ -2191,20 +2951,27 @@ function Section:AddSlider(o)
     local function knobSize(n) tween(knob, 0.2, { Size = UDim2.fromOffset(n, n) }, Enum.EasingStyle.Back) end
     hit.MouseEnter:Connect(function() hovering = true; if not dragging then knobSize(15) end end)
     hit.MouseLeave:Connect(function() hovering = false; if not dragging then knobSize(12) end end)
+    local armed = false
     hit.InputBegan:Connect(function(i)
         if isPress(i) and not dragging then
-            dragging = true; sTrack = i
-            knobSize(18)
-            tween(halo, 0.3, { Size = UDim2.fromOffset(36, 36) }, Enum.EasingStyle.Back)
-            tween(v, 0.15, { TextColor3 = resolve("Accent"), TextSize = 14 })
-            self.Tab.Page.ScrollingEnabled = false
-            fromInput(i.Position)
+            dragging = true; sTrack = i; armed = false
+            guardTouch(i, function()
+                if sTrack ~= i then return end
+                armed = true
+                knobSize(18)
+                tween(halo, 0.3, { Size = UDim2.fromOffset(36, 36) }, Enum.EasingStyle.Back)
+                tween(v, 0.15, { TextColor3 = resolve("Accent"), TextSize = 14 })
+                self.Tab.Page.ScrollingEnabled = false
+                fromInput(i.Position)
+            end, function()
+                if sTrack == i then dragging = false; armed = false; sTrack = nil end
+            end)
         end
     end)
-    connect(UserInputService.InputChanged, function(i) if dragging and ownsMove(sTrack, i) then fromInput(i.Position) end end)
+    connect(UserInputService.InputChanged, function(i) if dragging and armed and ownsMove(sTrack, i) then fromInput(i.Position) end end)
     connect(UserInputService.InputEnded, function(i)
         if dragging and ownsEnd(sTrack, i) then
-            dragging = false
+            dragging = false; armed = false
             self.Tab.Page.ScrollingEnabled = true
             knobSize(hovering and 15 or 12)
             tween(halo, 0.25, { Size = UDim2.fromOffset(0, 0) })
@@ -2225,8 +2992,8 @@ function Section:AddInput(o)
 
     local box = create("TextBox", {
         AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -6, .5, 0), Size = UDim2.new(0.58, 0, 0, 24), BorderSizePixel = 0,
-        Text = obj.Value, PlaceholderText = o.Placeholder or "Type here...", TextSize = 12,
-        Font = Enum.Font.Gotham, ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left, Parent = row,
+        Text = obj.Value, PlaceholderText = o.Placeholder or "Type here...", TextSize = 13,
+        Font = Enum.Font.GothamMedium, ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left, Parent = row,
     })
     bind(box, "BackgroundColor3", "Panel"); bind(box, "TextColor3", "Text"); bind(box, "PlaceholderColor3", "SubText")
     corner(box, 8)
@@ -2264,25 +3031,104 @@ function Section:AddInput(o)
     return obj
 end
 
----------------------------------------------------------------- Keybind
+---------------------------------------------------------------- Keybind (keycap + capture overlay)
+-- click the keycap -> a scanning "PRESS A KEY" strip covers the row with a 5 s countdown
+--   any key = bind · Esc = cancel · Backspace / Delete = clear · right-click keycap = clear
+local KEYNAMES = {
+    LeftShift = "L-SHIFT", RightShift = "R-SHIFT", LeftControl = "L-CTRL", RightControl = "R-CTRL",
+    LeftAlt = "L-ALT", RightAlt = "R-ALT", Return = "ENTER", Backspace = "BKSP", Space = "SPACE",
+    Zero = "0", One = "1", Two = "2", Three = "3", Four = "4", Five = "5", Six = "6", Seven = "7", Eight = "8", Nine = "9",
+    Backquote = "`", Minus = "-", Equals = "=", LeftBracket = "[", RightBracket = "]", Semicolon = ";",
+    Quote = "'", Comma = ",", Period = ".", Slash = "/", BackSlash = "\\", CapsLock = "CAPS",
+    PageUp = "PG-UP", PageDown = "PG-DN", Insert = "INS", Delete = "DEL",
+}
+local function keyLabel(k)
+    if not k or k == Enum.KeyCode.Unknown then return "NONE" end
+    return KEYNAMES[k.Name] or k.Name:upper()
+end
+
 function Section:AddKeybind(o)
     local obj = { Type = "Keybind", Value = o.Default or Enum.KeyCode.Unknown, Listening = false }
     local row = newRow(self, 34)
     local l = text(row, o.Name or "Keybind", 13)
-    l.Position = UDim2.fromOffset(10, 0); l.Size = UDim2.new(1, -90, 1, 0)
+    l.Position = UDim2.fromOffset(12, 0); l.Size = UDim2.new(1, -110, 1, 0)
 
+    -- physical keycap: dark base (the "side") + face that sinks when pressed
+    local capW = 56
+    local cap = create("Frame", {
+        AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -10, .5, 0), Size = UDim2.fromOffset(capW, 24),
+        BackgroundTransparency = 1, Parent = row,
+    })
+    local capBase = create("Frame", { Position = UDim2.fromOffset(0, 2), Size = UDim2.new(1, 0, 1, -2), BorderSizePixel = 0, Parent = cap })
+    bind(capBase, "BackgroundColor3", "Stroke"); corner(capBase, 5)
     local btn = create("TextButton", {
-        AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -8, .5, 0), Size = UDim2.fromOffset(70, 22),
-        BorderSizePixel = 0, AutoButtonColor = false, TextSize = 11, Font = Enum.Font.GothamBold, Parent = row,
+        Size = UDim2.new(1, 0, 1, -2), BorderSizePixel = 0, AutoButtonColor = false, TextSize = 11,
+        Font = Enum.Font.GothamBold, Text = "", ZIndex = 2, Parent = cap,
     })
     bind(btn, "BackgroundColor3", "Panel"); bind(btn, "TextColor3", "Accent")
-    corner(btn, 8)
+    corner(btn, 5)
+    local capStroke = stroke(btn, "Accent", 1, 0.55)
 
+    -- capture overlay (covers the whole row while listening)
+    local ov = create("TextButton", {
+        Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, AutoButtonColor = false, Text = "",
+        Visible = false, ZIndex = 20, Parent = row,
+    })
+    bind(ov, "BackgroundColor3", "Side")
+    local tint = create("Frame", { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, BackgroundColor3 = WHITE, ZIndex = 21, Parent = ov })
+    gradient(tint, "AccentGrad", NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.78), NumberSequenceKeypoint.new(1, 0.94) }))
+    local scan = create("Frame", {
+        AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(0, 0, .5, 0), Size = UDim2.new(0, 36, 2, 0),
+        Rotation = 18, BorderSizePixel = 0, BackgroundTransparency = 0.8, ZIndex = 21, Parent = ov,
+    })
+    bind(scan, "BackgroundColor3", "Accent")
+    local ovTxt = create("TextLabel", {
+        BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "", TextSize = 12,
+        Font = Enum.Font.GothamBold, ZIndex = 23, Parent = ov,
+    })
+    bind(ovTxt, "TextColor3", "Text")
+    local ovSub = create("TextLabel", {
+        BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -8, .5, 0), Size = UDim2.fromOffset(120, 12),
+        Text = "ESC cancel · DEL clear", TextSize = 8, Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 23, Parent = ov,
+    })
+    bind(ovSub, "TextColor3", "SubText")
+    local bar = create("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, 0), Size = UDim2.new(1, 0, 0, 2), BorderSizePixel = 0, ZIndex = 24, Parent = ov })
+    bind(bar, "BackgroundColor3", "Accent")
+    local ovStroke = stroke(ov, "Accent", 1.2, 0.2)
+
+    local listenTok = 0
     local function render()
-        btn.Text = obj.Listening and "..." or (obj.Value == Enum.KeyCode.Unknown and "None" or obj.Value.Name)
-        tween(btn, 0.2, { BackgroundColor3 = obj.Listening and resolve("Stroke") or resolve("Panel") })
+        local lbl = keyLabel(obj.Value)
+        btn.Text = lbl
+        local w = math.clamp(#lbl * 7 + 20, 44, 120)
+        tween(cap, 0.2, { Size = UDim2.fromOffset(w, 24) }, Enum.EasingStyle.Back)
+        l.Size = UDim2.new(1, -(w + 30), 1, 0)
+        tween(btn, 0.2, { TextTransparency = (obj.Value == Enum.KeyCode.Unknown) and 0.5 or 0 })
+        ov.Visible = obj.Listening
     end
     onTheme(render)
+
+    local function stopListening()
+        listenTok = listenTok + 1
+        obj.Listening = false
+        render()
+    end
+    local function startListening()
+        listenTok = listenTok + 1
+        local my = listenTok
+        obj.Listening = true
+        ovTxt.Text = "PRESS A KEY  ·  " .. (o.Name or "Keybind")
+        ov.Visible = true
+        bar.Size = UDim2.new(1, 0, 0, 2)
+        tween(bar, 5, { Size = UDim2.new(0, 0, 0, 2) }, Enum.EasingStyle.Linear)
+        task.delay(5, function() if listenTok == my and obj.Listening then stopListening() end end)
+    end
+    animate(scan, function(t)
+        local w = ov.AbsoluteSize.X
+        if w <= 1 then return end
+        scan.Position = UDim2.new(((t * 0.55) % 1.3) - 0.15, 0, .5, 0)
+        ovStroke.Transparency = 0.25 + math.sin(t * 8) * 0.15
+    end, function() return obj.Listening end)
 
     function obj:Set(k, silent)
         if type(k) == "string" then
@@ -2298,33 +3144,41 @@ function Section:AddKeybind(o)
     function obj:SetVisible(b) row.Visible = b end
 
     addTip(btn, o.Tooltip); pressDepth(btn, row)
-    -- real key-capture (no TextBox): click -> "..." -> press a key to bind it
-    --   Esc = cancel · Backspace/Delete = clear · click elsewhere = cancel
     local hovering, justBound = false, nil
-    btn.MouseEnter:Connect(function() hovering = true end)
-    btn.MouseLeave:Connect(function() hovering = false end)
+    ov.MouseEnter:Connect(function() hovering = true end)
+    ov.MouseLeave:Connect(function() hovering = false end)
+    btn.MouseButton1Down:Connect(function() tween(btn, 0.06, { Position = UDim2.fromOffset(0, 2) }) end)
+    btn.MouseButton1Up:Connect(function() tween(btn, 0.25, { Position = UDim2.fromOffset(0, 0) }, Enum.EasingStyle.Back) end)
+    btn.MouseEnter:Connect(function() tween(capStroke, 0.15, { Transparency = 0 }) end)
+    btn.MouseLeave:Connect(function() tween(capStroke, 0.2, { Transparency = 0.55 }) end)
     btn.MouseButton1Click:Connect(function()
         Yqantg:_sfx("Click")
-        obj.Listening = not obj.Listening
-        render()
+        startListening()
     end)
-    btn.MouseButton1Down:Connect(function(x) ripple(row, x, self.Tab.Window._scaleObj) end)
+    btn.MouseButton2Click:Connect(function() obj:Set(Enum.KeyCode.Unknown) end)
+    ov.MouseButton1Click:Connect(function() stopListening() end)
+
     connect(UserInputService.InputBegan, function(i, gp)
         if obj.Listening then
             local t = i.UserInputType
             if t == Enum.UserInputType.Keyboard then
                 local k = i.KeyCode
-                obj.Listening = false
                 if k == Enum.KeyCode.Escape then
-                    render()                                   -- cancel, keep old key
+                    stopListening()
                 elseif k == Enum.KeyCode.Backspace or k == Enum.KeyCode.Delete then
-                    obj:Set(Enum.KeyCode.Unknown)              -- clear
+                    stopListening(); obj:Set(Enum.KeyCode.Unknown)
                 else
-                    justBound = k                              -- don't fire this key's release/press
+                    justBound = k
+                    ovTxt.Text = "BOUND  →  " .. keyLabel(k)
                     obj:Set(k)
+                    listenTok = listenTok + 1
+                    local my = listenTok
+                    task.delay(0.28, function() if listenTok == my then stopListening() end end)
+                    obj.Listening = false   -- stop capturing immediately, overlay closes after the flash
+                    ov.Visible = true
                 end
             elseif (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch) and not hovering then
-                obj.Listening = false; render()                -- clicked outside -> cancel
+                stopListening()
             end
             return
         end
@@ -2357,9 +3211,10 @@ function Section:AddDropdown(o)
     local root = newRow(self, 34)
     root.AutomaticSize = Enum.AutomaticSize.Y
     root.ClipsDescendants = true
-    create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Parent = root })
+    local inner = create("Frame", { Name = "Inner", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, BorderSizePixel = 0, Parent = root })
+    create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Parent = inner })
 
-    local head = create("TextButton", { Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, Text = "", LayoutOrder = 1, Parent = root })
+    local head = create("TextButton", { Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, Text = "", LayoutOrder = 1, Parent = inner })
     local l = text(head, o.Name or "Dropdown", 13)
     l.Position = UDim2.fromOffset(10, 0); l.Size = UDim2.new(0.45, -10, 1, 0)
     local cur = text(head, "", 12, "Accent", Enum.Font.GothamBold)
@@ -2367,7 +3222,7 @@ function Section:AddDropdown(o)
     cur.TextXAlignment = Enum.TextXAlignment.Right
     local arrow = drawIcon(head, "down", { size = 12, color = "SubText", pos = UDim2.new(1, -16, .5, 0), thick = 2 })
 
-    local wrap = create("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Visible = false, LayoutOrder = 2, Parent = root })
+    local wrap = create("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Visible = false, LayoutOrder = 2, Parent = inner })
     create("UIListLayout", { Padding = UDim.new(0, 4), Parent = wrap })
     create("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), Parent = wrap })
 
@@ -2627,8 +3482,9 @@ function Section:AddColorPicker(o)
 
     local root = newRow(self, 34)
     root.AutomaticSize = Enum.AutomaticSize.Y
-    create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Parent = root })
-    local head = create("TextButton", { Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, Text = "", LayoutOrder = 1, Parent = root })
+    local inner = create("Frame", { Name = "Inner", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, BorderSizePixel = 0, Parent = root })
+    create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Parent = inner })
+    local head = create("TextButton", { Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, Text = "", LayoutOrder = 1, Parent = inner })
     local l = text(head, o.Name or "Color", 13)
     l.Position = UDim2.fromOffset(10, 0); l.Size = UDim2.new(1, -176, 1, 0)
     local hex = text(head, "", 11, "SubText", Enum.Font.Code)
@@ -2640,7 +3496,7 @@ function Section:AddColorPicker(o)
     local swScale = create("UIScale", { Parent = sw })
 
     local H = 134
-    local wrap = create("Frame", { Size = UDim2.new(1, 0, 0, 0), BackgroundTransparency = 1, ClipsDescendants = true, Visible = false, LayoutOrder = 2, Parent = root })
+    local wrap = create("Frame", { Size = UDim2.new(1, 0, 0, 0), BackgroundTransparency = 1, ClipsDescendants = true, Visible = false, LayoutOrder = 2, Parent = inner })
 
     local svBox = create("Frame", { Position = UDim2.fromOffset(10, 6), Size = UDim2.new(1, -20, 0, 78), BackgroundColor3 = Color3.fromHSV(h, 1, 1), BorderSizePixel = 0, Parent = wrap })
     corner(svBox, 6)
@@ -2825,6 +3681,7 @@ function Section:AddRangeSlider(o)
     end
 
     local tracked, which
+    local rArmed = false
     local function move(x)
         local val = snap(x)
         if which == 1 then a = math.min(val, b) else b = math.max(val, a) end
@@ -2839,7 +3696,10 @@ function Section:AddRangeSlider(o)
     end
     hit.InputBegan:Connect(function(i)
         if isPress(i) and not tracked then
-            tracked = i
+            tracked = i; rArmed = false
+            guardTouch(i, function()
+            if tracked ~= i then return end
+            rArmed = true
             local val = snap(i.Position.X)
             -- grab the nearer handle (if both overlap, pick by side)
             local da, db = math.abs(val - a), math.abs(val - b)
@@ -2847,9 +3707,12 @@ function Section:AddRangeSlider(o)
             self.Tab.Page.ScrollingEnabled = false
             tween(which == 1 and s1 or s2, 0.15, { Scale = 1.25 }, Enum.EasingStyle.Back)
             move(i.Position.X)
+            end, function()
+                if tracked == i then tracked = nil; rArmed = false end
+            end)
         end
     end)
-    connect(UserInputService.InputChanged, function(i) if tracked and ownsMove(tracked, i) then move(i.Position.X) end end)
+    connect(UserInputService.InputChanged, function(i) if tracked and rArmed and ownsMove(tracked, i) then move(i.Position.X) end end)
     connect(UserInputService.InputEnded, function(i) if tracked and ownsEnd(tracked, i) then release() end end)
 
     function obj:Set(v, silent)
@@ -3259,9 +4122,9 @@ function Section:AddSocial(o)
         AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -10, .5, 0), Size = UDim2.fromOffset(80, 26),
         BackgroundColor3 = WHITE, BorderSizePixel = 0, AutoButtonColor = false, Text = "", ClipsDescendants = true, Parent = row,
     })
-    corner(btn, 10)
-    gradient(btn, "BtnGrad").Rotation = 90
-    local _, _, bh = glowStroke(btn, 1.2, 70, 0.35, { idle = true, gate = gateOf(self) })
+    corner(btn, 500)
+    liquidGlass(btn)
+    local _, _, bh = glowStroke(btn, 1.2, 70, 0.55, { idle = true, gate = gateOf(self) })
     local btnL = create("TextLabel", {
         BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "COPY LINK", ZIndex = 4,
         TextColor3 = WHITE, TextSize = 10, Font = Enum.Font.GothamBold, Parent = btn,
@@ -3340,9 +4203,9 @@ function Section:AddOverview(o)
             AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -10, .5, 0), Size = UDim2.fromOffset(w, 26),
             BackgroundColor3 = WHITE, BorderSizePixel = 0, AutoButtonColor = false, Text = "", ClipsDescendants = true, Parent = parent,
         })
-        corner(btn, 8)
-        gradient(btn, "BtnGrad").Rotation = 90
-        local _, _, bh = glowStroke(btn, 1.2, 70, 0.35, { idle = true, gate = gateOf(self) })
+        corner(btn, 500)
+        liquidGlass(btn)
+        local _, _, bh = glowStroke(btn, 1.2, 70, 0.55, { idle = true, gate = gateOf(self) })
         local bl = create("TextLabel", {
             BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = label, ZIndex = 4,
             TextColor3 = WHITE, TextSize = 10, Font = Enum.Font.GothamBold, Parent = btn,
@@ -3593,13 +4456,14 @@ function Tab:AddSection(o)
     })
     bind(frame, "BackgroundColor3", "Panel")
     if self.Window and self.Window._panels then
-        table.insert(self.Window._panels, { frame = frame, clear = o.NoHeader == true })
+        table.insert(self.Window._panels, { frame = frame, clear = o.NoHeader == true, glass = HY() and o.NoHeader ~= true })
         if self.Window._glass and not o.NoHeader then self.Window:_glass() end
     end
-    corner(frame, 12)
+    corner(frame, 8)
     local fst = stroke(frame, "Stroke", 1, 0.55)
-    bevelGrad(fst)
-    sheen(frame, 90, 218)
+    local fbev = bevelGrad(fst)
+    local fsh = sheen(frame, 90, 218)
+    if HY() and not o.NoHeader then glassSkin(frame, { grad = fsh, stroke = fst, strokeGrad = fbev, strength = 0.7 }) end   -- section card = glass
     local fscale = create("UIScale", { Parent = frame })
     self._secs = self._secs or {}
     self._secs[#self._secs + 1] = fscale
@@ -3620,13 +4484,13 @@ function Tab:AddSection(o)
             Size = UDim2.new(1, 0, 0, 28), BackgroundColor3 = WHITE, BorderSizePixel = 0,
             AutoButtonColor = false, Text = "", LayoutOrder = 1, Parent = frame,
         })
-        corner(head, 9)
+        corner(head, 5)
         local hg = gradient(head, "AccentGrad", NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.86), NumberSequenceKeypoint.new(1, 1) }))
         local pip = create("Frame", { Position = UDim2.fromOffset(8, 7), Size = UDim2.fromOffset(3, 14), BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = head })
         corner(pip, 2)
         tl = create("TextLabel", {
             BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 0), Size = UDim2.new(1, -74, 1, 0),
-            Text = o.Name or "Section", TextColor3 = WHITE, TextSize = 12, Font = Enum.Font.GothamBold,
+            Text = string.upper(o.Name or "Section"), TextColor3 = WHITE, TextSize = 12, Font = Enum.Font.GothamBold,
             TextXAlignment = Enum.TextXAlignment.Left, Parent = head,
         })
         arrow = drawIcon(head, "down", { size = 12, color = WHITE, pos = UDim2.new(1, -16, .5, 0), thick = 2 })
@@ -3719,7 +4583,7 @@ function Tab:AddSection(o)
     apply(false)
     if self._relayout then self._relayout(true) end
 
-    function sec:SetName(str) if tl then tl.Text = str end end
+    function sec:SetName(str) if tl then tl.Text = string.upper(tostring(str)) end end
     function sec:Toggle(state) if state == nil then state = not open end; open = state; apply(true) end
     return sec
 end
@@ -3727,37 +4591,284 @@ end
 ----------------------------------------------------------------------
 -- Window
 ----------------------------------------------------------------------
+----------------------------------------------------------------------
+-- Dynamic Island v2 ("Status Island"): black pill at the top centre of the screen.
+--   · idle      = pulsing dot + live clock, soft halo, rim lights up on hover
+--   · notify    = morphs (width / height / corner radius) into a card sized to the text (NO cut-off text:
+--                 the card grows and wraps), colour-coded icon (Success / Error / Warning / Info),
+--                 countdown bar, rotating rim light, springy "bump" when a new message replaces the old one
+--   · tap       = live status card (FPS · ping · clock), tap again (or swipe up) to fold it back
+--   · press     = squish + ripple
+----------------------------------------------------------------------
+function Yqantg:_buildIsland()
+    if self._island and self._island.pill.Parent then return self._island end
+    local gui = self:_ensureGui()
+    local TextService = game:GetService("TextService")
+    local IW, IH = 118, 34
+    local BLK = Color3.new(0, 0, 0)
+
+    local pill = create("TextButton", {
+        Name = "YqantgIsland", AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 10),
+        Size = UDim2.fromOffset(IW, IH), BackgroundColor3 = WHITE, BorderSizePixel = 0,
+        AutoButtonColor = false, Text = "", ClipsDescendants = true, ZIndex = 80, Parent = gui,
+    })
+    local pcorner = create("UICorner", { CornerRadius = UDim.new(0, 100), Parent = pill })
+    create("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(30, 30, 35), BLK), Rotation = 90, Parent = pill })
+    local ps = create("UIScale", { Parent = pill })
+    -- rim light: a comet that only circles while the island is open / hovered
+    local pst, _, pstH = glowStroke(pill, 1.3, 110, 0.82, { idle = true })
+
+    -- idle: pulsing accent dot + halo ring + live time
+    local halo = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(0, 17, .5, 0), Size = UDim2.fromOffset(8, 8), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 81, Parent = pill })
+    create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = halo })
+    local haloS = create("UIStroke", { Thickness = 1.4, Transparency = 0.4, Parent = halo })
+    bind(haloS, "Color", "Accent")
+    local dot = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(0, 17, .5, 0), Size = UDim2.fromOffset(8, 8), BorderSizePixel = 0, ZIndex = 82, Parent = pill })
+    bind(dot, "BackgroundColor3", "Accent"); create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = dot })
+    local clock = create("TextLabel", {
+        AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -14, .5, 0), Size = UDim2.fromOffset(70, 20), BackgroundTransparency = 1,
+        Text = "", TextColor3 = WHITE, TextSize = 14, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 81, Parent = pill,
+    })
+
+    -- expanded: round colour-coded icon + title + text (+ countdown bar)
+    local icon = create("Frame", { AnchorPoint = Vector2.new(0, .5), Position = UDim2.new(0, 14, .5, -1), Size = UDim2.fromOffset(34, 34), BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 81, Parent = pill })
+    create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = icon })
+    local glyphs = {
+        check = drawIcon(icon, "check", { size = 16, thick = 2.6, color = BLK, z = 83 }),
+        cross = drawIcon(icon, "cross", { size = 14, thick = 2.6, color = BLK, z = 83 }),
+    }
+    for k, ch in pairs({ bang = "!", info = "i" }) do
+        glyphs[k] = create("TextLabel", {
+            BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = ch, TextColor3 = BLK, TextSize = 19,
+            Font = Enum.Font.GothamBlack, ZIndex = 83, Parent = icon,
+        })
+    end
+    for _, g in pairs(glyphs) do g.Visible = false end
+
+    local ttl = create("TextLabel", {
+        Position = UDim2.fromOffset(60, 11), Size = UDim2.fromOffset(180, 18), BackgroundTransparency = 1, Text = "", TextTransparency = 1,
+        TextColor3 = WHITE, TextSize = 14, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+        TextWrapped = true, ZIndex = 81, Parent = pill,
+    })
+    local body = create("TextLabel", {
+        Position = UDim2.fromOffset(60, 30), Size = UDim2.fromOffset(180, 16), BackgroundTransparency = 1, Text = "", TextTransparency = 1,
+        TextColor3 = Color3.fromRGB(176, 180, 192), TextSize = 12, Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+        TextWrapped = true, ZIndex = 81, Parent = pill,
+    })
+    local prog = create("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 18, 1, -6), Size = UDim2.fromOffset(10, 2), BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 82, Parent = pill })
+    create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = prog })
+
+    local I = { pill = pill, open = false, tok = 0, live = false, hover = false, swiped = false }
+    self._island = I
+
+    -- cheap FPS counter (only a counter on Heartbeat)
+    local fps, fpsN, fpsT = 60, 0, os.clock()
+    connect(RunService.Heartbeat, function()
+        fpsN = fpsN + 1
+        local now = os.clock()
+        if now - fpsT >= 0.5 then fps = math.floor(fpsN / (now - fpsT) + 0.5); fpsN = 0; fpsT = now end
+    end)
+    local function liveText()
+        local ping = 0
+        pcall(function() ping = math.floor(readPing() + 0.5) end)
+        return string.format("FPS %d  ·  Ping %d ms  ·  %s", fps, ping, os.date("%H:%M:%S"))
+    end
+
+    local KINDS = {
+        Success = { "check", Color3.fromRGB(120, 226, 160) },
+        Error   = { "cross", Color3.fromRGB(255, 112, 112) },
+        Warning = { "bang",  Color3.fromRGB(255, 198, 96) },
+        Info    = { "info",  nil },
+    }
+
+    -- size the card to its text: grows wider first, then wraps (never cuts text off)
+    local function measure(t, b, sample)
+        local cam = workspace.CurrentCamera
+        local vpx = cam and cam.ViewportSize.X or 800
+        local maxW = math.clamp(vpx - 24, 220, 420)
+        local LEFT, RIGHT = 60, 18
+        local tw, bw = 0, 0
+        pcall(function()
+            tw = TextService:GetTextSize(t, 14, Enum.Font.GothamBold, Vector2.new(2000, 40)).X
+            if b ~= "" then bw = TextService:GetTextSize(sample or b, 12, Enum.Font.Gotham, Vector2.new(2000, 40)).X end
+        end)
+        local w = math.clamp(math.max(tw, bw) + LEFT + RIGHT + 4, 210, maxW)
+        local avail = w - LEFT - RIGHT
+        local th, bh = 18, 0
+        pcall(function()
+            th = TextService:GetTextSize(t, 14, Enum.Font.GothamBold, Vector2.new(avail, 400)).Y
+            if b ~= "" then bh = TextService:GetTextSize(b, 12, Enum.Font.Gotham, Vector2.new(avail, 400)).Y end
+        end)
+        local h = math.max(54, 11 + th + (bh > 0 and (bh + 3) or 0) + 16)
+        return math.floor(w), math.floor(h), avail, th, bh
+    end
+
+    local function setOpen(on, t, b, secs, kind, live)
+        local wasOpen = I.open
+        I.open = on
+        I.tok = I.tok + 1
+        local my = I.tok
+        if on then
+            t, b = tostring(t or ""), tostring(b or "")
+            I.live = live == true
+            if I.live then b = liveText() end
+            local K = KINDS[kind or "Info"] or KINDS.Info
+            local col = K[2] or resolve("Accent")
+            local w, h, avail, th, bh = measure(t, b, I.live and "FPS 000  ·  Ping 0000 ms  ·  00:00:00" or nil)
+            ttl.Text, body.Text = t, b
+            ttl.Size = UDim2.fromOffset(avail, th); body.Size = UDim2.fromOffset(avail, math.max(bh, 1))
+            ttl.Position = UDim2.fromOffset(60, bh > 0 and 11 or math.floor((h - th) / 2) - 1)
+            body.Position = UDim2.fromOffset(60, 11 + th + 3)
+            icon.BackgroundColor3 = col
+            for k, g in pairs(glyphs) do g.Visible = (k == K[1]) end
+            prog.BackgroundColor3 = col
+            prog.Size = UDim2.fromOffset(w - 36, 2); prog.BackgroundTransparency = 1
+            ttl.TextTransparency = 1; body.TextTransparency = 1
+
+            -- morph: size springs, corners relax from a full pill into a soft squircle
+            tween(pill, wasOpen and 0.42 or 0.6, { Size = UDim2.fromOffset(w, h) }, Enum.EasingStyle.Back)
+            tween(pcorner, 0.45, { CornerRadius = UDim.new(0, math.min(30, math.floor(h / 2))) })
+            tween(pst, 0.3, { Transparency = 0.4 }); pstH.entry.on = true
+            tween(clock, 0.12, { TextTransparency = 1 }); tween(dot, 0.12, { BackgroundTransparency = 1 })
+            haloS.Transparency = 1
+            tween(icon, 0.3, { BackgroundTransparency = 0 }, Enum.EasingStyle.Back)
+            if wasOpen then   -- a new message replaced the old one: little bump
+                ps.Scale = 1.07
+                tween(ps, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
+            end
+            task.delay(wasOpen and 0.06 or 0.16, function()
+                if I.tok ~= my then return end
+                tween(ttl, 0.25, { TextTransparency = 0 }); tween(body, 0.3, { TextTransparency = 0 })
+                prog.BackgroundTransparency = 0.25
+                tween(prog, secs or 2.5, { Size = UDim2.fromOffset(0, 2) }, Enum.EasingStyle.Linear)
+            end)
+            task.delay(secs or 2.5, function() if I.tok == my then setOpen(false) end end)
+        else
+            I.live = false
+            tween(ttl, 0.12, { TextTransparency = 1 }); tween(body, 0.12, { TextTransparency = 1 })
+            tween(icon, 0.2, { BackgroundTransparency = 1 })
+            tween(prog, 0.12, { BackgroundTransparency = 1 })
+            tween(pill, 0.5, { Size = UDim2.fromOffset(IW, IH) }, Enum.EasingStyle.Back)
+            tween(pcorner, 0.4, { CornerRadius = UDim.new(0, 100) })
+            tween(pst, 0.3, { Transparency = I.hover and 0.5 or 0.82 })
+            task.delay(0.22, function()
+                if I.tok ~= my then return end
+                pstH.entry.on = I.hover
+                for _, g in pairs(glyphs) do g.Visible = false end
+                tween(clock, 0.25, { TextTransparency = 0 }); tween(dot, 0.25, { BackgroundTransparency = 0 })
+            end)
+        end
+    end
+    function I.Show(t, b, secs, kind, live) setOpen(true, t, b, secs, kind, live) end
+    function I.Hide() setOpen(false) end
+
+    -- tap: live status card (title, FPS, ping, clock) · tap again: fold back
+    pill.MouseButton1Click:Connect(function()
+        if I.swiped then I.swiped = false; return end
+        self:_sfx("Click")
+        if I.open then setOpen(false)
+        else setOpen(true, "Yqantg Hub  v" .. tostring(self.Version), "", 5, "Info", true) end
+    end)
+    -- hover (mouse): the pill leans in and its rim light starts circling
+    pill.MouseEnter:Connect(function()
+        I.hover = true
+        if not I.open then tween(ps, 0.25, { Scale = 1.07 }, Enum.EasingStyle.Back); tween(pst, 0.25, { Transparency = 0.5 }); pstH.entry.on = true end
+    end)
+    pill.MouseLeave:Connect(function()
+        I.hover = false
+        if not I.open then tween(ps, 0.3, { Scale = 1 }, Enum.EasingStyle.Back); tween(pst, 0.3, { Transparency = 0.82 }); pstH.entry.on = false end
+    end)
+    -- press: squish + ripple, release springs back
+    pill.MouseButton1Down:Connect(function(x)
+        tween(ps, 0.1, { Scale = 0.93 })
+        pcall(ripple, pill, x, ps, 0.86)
+    end)
+    pill.MouseButton1Up:Connect(function() tween(ps, 0.35, { Scale = I.hover and not I.open and 1.07 or 1 }, Enum.EasingStyle.Back) end)
+    -- swipe up on the open island to dismiss it
+    local swTrack, swY
+    pill.InputBegan:Connect(function(i)
+        if isPress(i) then swTrack, swY = i, i.Position.Y; I.swiped = false end
+    end)
+    connect(UserInputService.InputChanged, function(i)
+        if swTrack and I.open and ownsMove(swTrack, i) and (swY - i.Position.Y) > 22 then
+            I.swiped = true; swTrack = nil; setOpen(false)
+        end
+    end)
+    connect(UserInputService.InputEnded, function(i) if swTrack and ownsEnd(swTrack, i) then swTrack = nil end end)
+
+    local last, lastLive = "", 0
+    animate(pill, function(t)
+        local now = os.date("%H:%M")
+        if now ~= last then last = now; clock.Text = now end
+        local on = self.Island ~= false and HY()
+        if pill.Visible ~= on then pill.Visible = on end
+        if not on then return end
+        if not I.open then
+            -- idle: the halo ring breathes outwards from the dot
+            local k = (t % 1.8) / 1.8
+            local d = 8 + 14 * k
+            halo.Size = UDim2.fromOffset(d, d)
+            haloS.Transparency = 0.25 + 0.75 * k
+        elseif I.live and t - lastLive > 0.5 then
+            lastLive = t
+            body.Text = liveText()
+        end
+    end)
+    clock.Text = os.date("%H:%M")
+    -- pop in on load
+    ps.Scale = 0.2
+    tween(ps, 0.6, { Scale = 1 }, Enum.EasingStyle.Back)
+    return I
+end
+
+function Yqantg:IslandShow(title, text, secs, kind)
+    if self.Island == false then return end
+    local I = self:_buildIsland()
+    I.Show(tostring(title or ""), text and tostring(text) or "", secs, kind)
+end
+
 function Yqantg:CreateWindow(cfg)
     cfg = cfg or {}
     local gui = self:_ensureGui()
     local Window = { Tabs = {}, Visible = true, Minimized = false, ActiveTab = nil }
     table.insert(self.Windows, Window)
-    local function vgate() return Window.Visible end
+    local function vgate() return Window.Visible and not Window._busy end
 
     local fs = cfg.Size or UDim2.fromOffset(600, 380)
     local TOP, SIDE = 46, 152
+    -- FLOAT style = the layout spans the whole screen (below Roblox's own top buttons), no window box
+    local FLOAT_TOP = 60
+    if FL() then
+        local gs = gui.AbsoluteSize
+        if gs.X < 50 or gs.Y < 50 then
+            local c = workspace.CurrentCamera
+            gs = c and c.ViewportSize or Vector2.new(800, 450)
+        end
+        fs = UDim2.fromOffset(math.floor(gs.X) - 16, math.floor(gs.Y) - FLOAT_TOP - 8)
+    end
 
     -- Root holds the whole 3D stack: shadows -> slabs -> face (Main)
     local Root = create("Frame", {
-        Name = "Window", AnchorPoint = Vector2.new(.5, .5), Position = cfg.Position or UDim2.fromScale(.5, .5),
+        Name = "Window", AnchorPoint = Vector2.new(.5, .5), Position = (FL() and UDim2.new(.5, 0, .5, (FLOAT_TOP - 8) / 2)) or cfg.Position or UDim2.fromScale(.5, .5),
         Size = fs, BackgroundTransparency = 1, Parent = gui,
     })
     local shFar  = softShadow(Root, { offset = 16, spread = 76, transparency = 0.5, z = 0 })
     local shNear = softShadow(Root, { offset = 5, spread = 28, transparency = 0.35, z = 0 })
     local slab2 = create("Frame", { Position = UDim2.fromOffset(8, 13), Size = UDim2.new(1, -16, 1, 0), BorderSizePixel = 0, ZIndex = 1, Parent = Root })
     bind(slab2, "BackgroundColor3", "Panel")
-    corner(slab2, 16)
+    corner(slab2, 8)
     local slab = create("Frame", { Position = UDim2.fromOffset(0, 7), Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 1, Parent = Root })
     bind(slab, "BackgroundColor3", "Side")
-    corner(slab, 16)
-    local Main = create("CanvasGroup", { Name = "Face", Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 2, Parent = Root })
+    corner(slab, 8)
+    if HY() then slab.Visible = false; slab2.Visible = false; shNear.Visible = false; shFar.Visible = false end
+    local Main = create("Frame", { Name = "Face", Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ClipsDescendants = true, ZIndex = 2, Parent = Root })
     bind(Main, "BackgroundColor3", "Bg")
-    corner(Main, 16)
+    corner(Main, HY() and 0 or 8)
     local bgImg = create("ImageLabel", {
         Name = "Background", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 0,
         ScaleType = Enum.ScaleType.Crop, ImageTransparency = 1, Visible = false, Parent = Main,
     })
-    corner(bgImg, 16)
+    corner(bgImg, 8)
     local mainSheen = sheen(Main, 65, 190)
 
     -- depth machinery: introV (0..1 = how "deployed" the stack is), liftV (drag lift)
@@ -3796,6 +4907,31 @@ function Yqantg:CreateWindow(cfg)
         applyDepth()
     end, vgate)
 
+    -- tap / click ring: a soft ring blooms wherever you touch the menu
+    do
+        local GuiService = game:GetService("GuiService")
+        local alive = 0
+        connect(UserInputService.InputBegan, function(i)
+            if not isPress(i) or not vgate() or alive >= 8 then return end
+            local p
+            if i.UserInputType == Enum.UserInputType.Touch then
+                local ok, inset = pcall(function() return GuiService:GetGuiInset() end)
+                p = Vector2.new(i.Position.X, i.Position.Y) + (ok and inset or Vector2.zero)
+            else
+                p = UserInputService:GetMouseLocation()
+            end
+            local a, sz = Root.AbsolutePosition, Root.AbsoluteSize
+            if p.X < a.X or p.Y < a.Y or p.X > a.X + sz.X or p.Y > a.Y + sz.Y then return end
+            alive = alive + 1
+            local ring = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(p.X, p.Y), Size = UDim2.fromOffset(8, 8), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 60, Parent = gui })
+            create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = ring })
+            local st = create("UIStroke", { Thickness = 2.2, Transparency = 0.1, Color = resolve("Accent"), Parent = ring })
+            tween(ring, 0.55, { Size = UDim2.fromOffset(70, 70) }, Enum.EasingStyle.Quart)
+            tween(st, 0.55, { Transparency = 1, Thickness = 0.4 })
+            task.delay(0.6, function() alive = alive - 1; ring:Destroy() end)
+        end)
+    end
+
     -- auto-fit to small screens
     local base = 1
     local cam = workspace.CurrentCamera
@@ -3803,17 +4939,267 @@ function Yqantg:CreateWindow(cfg)
         local vp = cam.ViewportSize
         base = math.clamp(math.min(vp.X / (fs.X.Offset + 40), vp.Y / (fs.Y.Offset + 40)), 0.5, 1)
     end
+    base = math.max(0.5, math.floor(base * 20) / 20)
+    if FL() then base = 1 end
     local scale = create("UIScale", { Scale = base, Parent = Root })
     Window._scale = base
     Window._scaleObj = scale
 
     -- animated glow border
     local glow = create("UIStroke", { Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = WHITE, Parent = Main })
+    if HY() then glow.Enabled = false end   -- no rectangular outline: every island has its own rim
     local glowG = gradient(glow, "GlowGrad")
     animate(Main, function(t)
         glowG.Rotation = (t * 45) % 360
         glow.Transparency = math.clamp(0.1 + math.sin(t * 3.5) * 0.15, 0, 0.5)   -- neon breathing
     end, vgate)
+
+    ------------------------------------------------ OUTER HUD (lives OUTSIDE the window frame)
+    -- corner brackets · title plate on top · status tag below · two anime photo stacks
+    -- (boy on the left, girl on the right) · drifting sparks in the margins.
+    -- Off:  Yqantg.Decor = false   or   CreateWindow({ Decor = false })
+    do
+    local decor
+    local DM, DMY, CW, CH, OV = 132, 52, 112, 172, 8
+    Window._cards = {}
+    if Yqantg.Decor ~= false and cfg.Decor ~= false and not FL() then   -- Float: no photo cards / brackets
+        pcall(function()
+            decor = create("CanvasGroup", {
+                Name = "OuterHUD", BackgroundTransparency = 1, BorderSizePixel = 0,
+                Position = UDim2.fromOffset(-DM, -DMY), Size = UDim2.new(1, DM * 2, 1, DMY * 2),
+                ZIndex = 6, Parent = Root,
+            })
+
+            -- corner brackets
+            local brackets = {}
+            local spots = {
+                { 0, 0, UDim2.new(0, DM - 5, 0, DMY - 5) },
+                { 1, 0, UDim2.new(1, -(DM - 5), 0, DMY - 5) },
+                { 0, 1, UDim2.new(0, DM - 5, 1, -(DMY - 5)) },
+                { 1, 1, UDim2.new(1, -(DM - 5), 1, -(DMY - 5)) },
+            }
+            for _, s in ipairs(spots) do
+                local h = create("Frame", { AnchorPoint = Vector2.new(s[1], s[2]), Position = s[3], Size = UDim2.fromOffset(26, 2), BorderSizePixel = 0, Parent = decor })
+                local v = create("Frame", { AnchorPoint = Vector2.new(s[1], s[2]), Position = s[3], Size = UDim2.fromOffset(2, 26), BorderSizePixel = 0, Parent = decor })
+                bind(h, "BackgroundColor3", "Accent"); bind(v, "BackgroundColor3", "Accent")
+                brackets[#brackets + 1] = { h, v }
+            end
+
+            -- title plate (above the top edge)
+            local plate = create("Frame", {
+                Position = UDim2.fromOffset(DM + 16, DMY - 22), Size = UDim2.fromOffset(176, 22),
+                BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = decor,
+            })
+            corner(plate, 4)
+            gradient(plate, "AccentGrad")
+            local plateLbl = create("TextLabel", {
+                BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -14, 1, 0),
+                Text = "//  " .. tostring(cfg.Title or "Yqantg"):upper(), TextSize = 11, Font = Enum.Font.GothamBlack,
+                TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = plate,
+            })
+            bind(plateLbl, "TextColor3", "Bg")
+            Window._plateLbl = plateLbl
+            local ver = create("TextLabel", {
+                BackgroundTransparency = 1, Position = UDim2.fromOffset(DM + 198, DMY - 20), Size = UDim2.fromOffset(60, 18),
+                Text = "v" .. tostring(Yqantg.Version), TextSize = 10, Font = Enum.Font.GothamBold,
+                TextXAlignment = Enum.TextXAlignment.Left, Parent = decor,
+            })
+            bind(ver, "TextColor3", "Accent")
+
+            -- status tag (below the bottom edge, right side)
+            local tagF = create("Frame", {
+                AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -(DM + 16), 1, -(DMY - 2)), Size = UDim2.fromOffset(150, 20),
+                BorderSizePixel = 0, Parent = decor,
+            })
+            bind(tagF, "BackgroundColor3", "Side"); corner(tagF, 4); stroke(tagF, "Accent", 1, 0.35)
+            local dot = create("Frame", { AnchorPoint = Vector2.new(0, .5), Position = UDim2.new(0, 8, .5, 0), Size = UDim2.fromOffset(6, 6), BorderSizePixel = 0, Parent = tagF })
+            bind(dot, "BackgroundColor3", "Accent"); corner(dot, 3)
+            local tagL = text(tagF, "ANIME  EDITION", 9, "SubText", Enum.Font.GothamBold)
+            tagL.Position = UDim2.fromOffset(20, 0); tagL.Size = UDim2.new(1, -24, 1, 0)
+            if HY() then
+                for _, b in ipairs(brackets) do b[1].Visible = false; b[2].Visible = false end
+                plate.Visible = false; ver.Visible = false; tagF.Visible = false
+            end
+
+            -- photo stacks
+            local function cardGender(side)
+                local pref = Yqantg.AnimeGender
+                if pref == "Both" or pref == nil then return side == "L" and "Boy" or "Girl" end
+                return resolveGender(Yqantg, nil)
+            end
+            local function makeCard(side)
+                local left = side == "L"
+                local baseX = left and UDim2.new(0, DM - CW + OV, 0, DMY + 34) or UDim2.new(1, -(DM + OV), 1, -(DMY + 34))
+                local card = create("Frame", {
+                    Name = "Card" .. side, AnchorPoint = left and Vector2.new(0, 0) or Vector2.new(0, 1),
+                    Position = baseX, Size = UDim2.fromOffset(CW, CH), BackgroundTransparency = 1, Rotation = left and -3 or 3, Parent = decor,
+                })
+                local back = create("Frame", {
+                    AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(.5, left and -11 or 11, .5, 8),
+                    Size = UDim2.fromScale(.94, .94), Rotation = left and -8 or 8, BorderSizePixel = 0, Parent = card,
+                })
+                bind(back, "BackgroundColor3", "Panel"); corner(back, 6); stroke(back, "Stroke", 1, 0.2)
+                local backImg = create("ImageLabel", {
+                    Position = UDim2.fromOffset(3, 3), Size = UDim2.new(1, -6, 1, -6), BackgroundTransparency = 1,
+                    ScaleType = Enum.ScaleType.Crop, ImageTransparency = 1, ImageColor3 = Color3.fromRGB(140, 140, 150), Parent = back,
+                })
+                corner(backImg, 4)
+
+                local front = create("TextButton", {
+                    Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, AutoButtonColor = false, Text = "", ClipsDescendants = true, ZIndex = 2, Parent = card,
+                })
+                bind(front, "BackgroundColor3", "Panel"); corner(front, 6)
+                local phG = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = front })
+                gradient(phG, "AccentGrad").Rotation = 70
+                local ph = create("TextLabel", {
+                    BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = Compat.canAssets and "LOADING" or "NO IMG",
+                    TextSize = 10, Font = Enum.Font.GothamBold, TextColor3 = BLACK, TextTransparency = 0.35, ZIndex = 2, Parent = front,
+                })
+                local img = create("ImageLabel", {
+                    Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Crop,
+                    ImageTransparency = 1, ZIndex = 3, Parent = front,
+                })
+                corner(img, 6); corner(phG, 6)
+                local shade = create("Frame", {
+                    AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 56),
+                    BackgroundColor3 = BLACK, BorderSizePixel = 0, ZIndex = 4, Parent = front,
+                })
+                create("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0.15) }), Parent = shade })
+                corner(shade, 6)
+                local nameL = create("TextLabel", {
+                    BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 8, 1, -16), Size = UDim2.new(1, -16, 0, 14),
+                    Text = "", TextSize = 12, Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 5, Parent = front,
+                })
+                bind(nameL, "TextColor3", "Accent")
+                local hint = create("TextLabel", {
+                    BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 8, 1, -4), Size = UDim2.new(1, -16, 0, 10),
+                    Text = "CLICK  ·  SHUFFLE", TextSize = 8, Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextTransparency = 0.3,
+                    TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 5, Parent = front,
+                })
+                local num = create("TextLabel", {
+                    BackgroundTransparency = 1, Position = UDim2.fromOffset(8, 6), Size = UDim2.fromOffset(40, 12),
+                    Text = left and "01" or "02", TextSize = 10, Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 5, Parent = front,
+                })
+                bind(num, "TextColor3", "Accent")
+                glowStroke(front, 1.8, 55, 0.05, { gate = vgate })
+
+                local c = { frame = card, side = side, gender = cardGender(side) }
+                nameL.Text = string.upper(c.gender)
+                function c.setImage(asset)
+                    if not img.Parent then return end
+                    if img.Image ~= "" then backImg.Image = img.Image; backImg.ImageTransparency = 0 end
+                    img.ImageTransparency = 1
+                    img.Image = asset
+                    tween(img, 0.5, { ImageTransparency = 0 })
+                    ph.Visible = false; phG.Visible = false
+                end
+                function c.shuffle()
+                    c.gender = cardGender(side)
+                    nameL.Text = string.upper(c.gender)
+                    Yqantg:_image(string.lower(c.gender), c.setImage)
+                end
+                local wob = 0
+                front.MouseButton1Click:Connect(function()
+                    Yqantg:_sfx("Click")
+                    wob = 1
+                    c.shuffle()
+                end)
+                local phase = left and 0 or 2.1
+                animate(card, function(t)
+                    local k = Yqantg.Depth
+                    local ox = -par.x * 14 * k
+                    local oy = math.sin(t * 1.3 + phase) * 3 - par.y * 7 * k - liftV.Value * 0.6 * k
+                    if wob > 0 then wob = math.max(0, wob - 0.06) end
+                    card.Position = UDim2.new(baseX.X.Scale, baseX.X.Offset + ox, baseX.Y.Scale, baseX.Y.Offset + oy)
+                    card.Rotation = (left and -3 or 3) + math.sin(t * 0.9 + phase) * 1.2 - par.x * 3 + math.sin(wob * math.pi * 4) * wob * 7
+                end, vgate)
+                Window._cards[side] = c
+                c.shuffle()
+                return c
+            end
+            makeCard("L"); makeCard("R")
+
+            -- slow auto-rotation of the pictures (alternating sides)
+            local lastRot, nextSide = os.clock(), "L"
+            animate(decor, function(t)
+                if Yqantg.GalleryRotate == false then return end
+                if t - lastRot >= (Yqantg.GalleryInterval or 30) then
+                    lastRot = t
+                    local c = Window._cards[nextSide]
+                    if c then c.shuffle() end
+                    nextSide = nextSide == "L" and "R" or "L"
+                end
+            end, vgate)
+
+            -- drifting sparks in the side margins
+            local sparks = {}
+            for i = 1, UserInputService.TouchEnabled and 8 or 16 do
+                local left = i % 2 == 0
+                local sz = math.random(3, 6)
+                local f = create("Frame", {
+                    Size = UDim2.fromOffset(sz, sz), Rotation = math.random(0, 90), BorderSizePixel = 0,
+                    BackgroundTransparency = 0.25, Parent = decor,
+                })
+                bind(f, "BackgroundColor3", "Accent")
+                sparks[i] = { f = f, left = left, x = math.random() * (DM - 14) + 4, y = math.random(), v = math.random(2, 7) / 1000, ph = math.random() * 6.28, sz = sz }
+            end
+            animate(decor, function(t)
+                for _, p in ipairs(sparks) do
+                    p.y = p.y - p.v
+                    if p.y < -0.03 then p.y = 1.03; p.x = math.random() * (DM - 14) + 4 end
+                    local sx = p.x + math.sin(t * 1.4 + p.ph) * 6
+                    p.f.Position = p.left and UDim2.new(0, sx, p.y, 0) or UDim2.new(1, -sx - p.sz, p.y, 0)
+                    p.f.Rotation = (t * 40 + p.ph * 20) % 360
+                    p.f.BackgroundTransparency = 0.35 + math.sin(t * 2 + p.ph) * 0.3
+                end
+                for i, b in ipairs(brackets) do
+                    local a = 0.05 + (math.sin(t * 2.4 + i) + 1) * 0.12
+                    b[1].BackgroundTransparency = a; b[2].BackgroundTransparency = a
+                end
+                dot.BackgroundTransparency = (math.floor(t * 1.6) % 2 == 0) and 0 or 0.7
+            end, vgate)
+
+            -- fade with the window: hidden while closed / minimized
+            animate(decor, function()
+                local want = (Window.Visible and not Window.Minimized and not Window._hideDecor) and 0 or 1
+                local cur = decor.GroupTransparency
+                local nxt = cur + (want - cur) * 0.3
+                if math.abs(want - nxt) < 0.02 then nxt = want end
+                decor.GroupTransparency = nxt
+                decor.Visible = nxt < 0.99
+            end)
+            Window._decor = decor
+        end)
+    end
+    function Window:SetDecor(on)
+        Window._hideDecor = not on
+        if decor and on then decor.Visible = true end
+    end
+    function Window:SetPortrait(side, asset)
+        local c = Window._cards and Window._cards[side == "Right" and "R" or (side == "Left" and "L" or side)]
+        if c and asset then c.setImage(asset) end
+    end
+    function Window._flash()   -- blue / green "black flash" pulse when the window opens
+        if not decor or not decor.Parent then return end
+        pcall(function()
+            local ring = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(60, 60), BackgroundTransparency = 1, ZIndex = 0, Parent = decor })
+            corner(ring, 500)
+            local rs = create("UIStroke", { Thickness = 6, Color = Color3.fromRGB(58, 140, 255), Parent = ring })
+            tween(ring, 0.8, { Size = UDim2.fromOffset(980, 980) }, Enum.EasingStyle.Quint)
+            tween(rs, 0.8, { Transparency = 1, Thickness = 0.5 })
+            for i = 1, 2 do
+                local sl = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(0, 3), Rotation = i == 1 and -18 or 22, BackgroundColor3 = i == 1 and Color3.fromRGB(58, 140, 255) or Color3.fromRGB(46, 235, 140), BorderSizePixel = 0, ZIndex = 0, Parent = decor })
+                tween(sl, 0.18, { Size = UDim2.fromOffset(900, 3) }, Enum.EasingStyle.Quint)
+                task.delay(0.12, function() tween(sl, 0.35, { BackgroundTransparency = 1 }) end)
+                task.delay(0.6, function() sl:Destroy() end)
+            end
+            task.delay(0.9, function() ring:Destroy() end)
+        end)
+    end
+    function Window:ShuffleCards()
+        for _, c in pairs(Window._cards or {}) do c.shuffle() end
+    end
+    end
 
     -- space-dust particles behind the content (fewer on touch devices)
     local dust
@@ -3853,6 +5239,22 @@ function Yqantg:CreateWindow(cfg)
     local top = create("Frame", { Size = UDim2.new(1, 0, 0, TOP), BorderSizePixel = 0, Parent = Main })
     bind(top, "BackgroundColor3", "Side")
     sheen(top, 0, 205)
+    if HY() then
+        -- capsule bar: the real top frame turns transparent, a full-radius pill sits behind its content
+        local pill = create("Frame", { Name = "Capsule", Position = UDim2.fromOffset(0, 4), Size = UDim2.new(1, 0, 0, 38), BorderSizePixel = 0, ZIndex = 0, Parent = top })
+        bind(pill, "BackgroundColor3", "Side")
+        corner(pill, 100)
+        local pst = stroke(pill, "Stroke", 1, 0.4)
+        local pbev = bevelGrad(pst)
+        local psh = sheen(pill, 0, 215)
+        glassSkin(pill, { grad = psh, stroke = pst, strokeGrad = pbev, strength = 0.9 })   -- capsule = glass
+        Window._pill = pill; Window._pillGlass = true
+        if FL() then
+            -- champagne hairline under the title row, fading out at both ends
+            local hair = create("Frame", { AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, 1, -1), Size = UDim2.new(1, -24, 0, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 2, Parent = top })
+            gradient(hair, "AccentGrad", NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.3), NumberSequenceKeypoint.new(1, 1) }))
+        end
+    end
 
     local avatar = create("ImageLabel", {
         Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(30, 30), BackgroundTransparency = 0,
@@ -3862,11 +5264,25 @@ function Yqantg:CreateWindow(cfg)
     corner(avatar, 15)
     glowStroke(avatar, 1.6, 120, 0.1, { gate = vgate, pulse = true })
     local title = text(top, cfg.Title or "Yqantg", 14, "Text", Enum.Font.GothamBold)
-    title.Position = UDim2.fromOffset(52, 7); title.Size = UDim2.fromOffset(SIDE - 52, 16)
+    title.Position = UDim2.fromOffset(52, 7); title.Size = UDim2.new(.5, -80, 0, 16)   -- runs up to the gear (was 100px -> "Prime Auto...")
     local ttg = gradient(title, "TextGrad")
     animate(title, function(t) ttg.Offset = Vector2.new(math.sin(t * 1.2) * 0.55, 0) end, vgate)
     local subtitle = text(top, "●  " .. (cfg.Subtitle or LocalPlayer.Name), 10, "SubText", Enum.Font.Gotham)
-    subtitle.Position = UDim2.fromOffset(52, 24); subtitle.Size = UDim2.fromOffset(SIDE - 52, 14)
+    subtitle.Position = UDim2.fromOffset(52, 24); subtitle.Size = UDim2.new(.5, -80, 0, 14)
+    -- never cut the header text: shrink the font a little until it fits (min 9 / 8), "..." only as a last resort
+    local function fitHeader()
+        for _, e in ipairs({ { title, 14, 9 }, { subtitle, 10, 8 } }) do
+            pcall(function()
+                local l, s0, mn = e[1], e[2], e[3]
+                l.TextSize = s0
+                local w = l.AbsoluteSize.X
+                if w <= 1 then return end
+                while l.TextSize > mn and l.TextBounds.X > w + 0.5 do l.TextSize = l.TextSize - 1 end
+            end)
+        end
+    end
+    task.delay(0.15, fitHeader); task.delay(1, fitHeader)
+    title:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() task.defer(fitHeader) end)
 
     local function topButton(xFromRight)
         local b = create("TextButton", {
@@ -3874,7 +5290,8 @@ function Yqantg:CreateWindow(cfg)
             Size = UDim2.fromOffset(26, 26), BorderSizePixel = 0, AutoButtonColor = false, Text = "", Parent = top,
         })
         bind(b, "BackgroundColor3", "Element")
-        corner(b, 13)
+        corner(b, 500)
+        liquidGlass(b)
         b.MouseEnter:Connect(function() tween(b, 0.15, { BackgroundColor3 = resolve("Stroke") }) end)
         b.MouseLeave:Connect(function() tween(b, 0.15, { BackgroundColor3 = resolve("Element") }) end)
         return b
@@ -3891,6 +5308,7 @@ function Yqantg:CreateWindow(cfg)
     bind(cx, "TextColor3", "SubText")
     local minBtn = topButton(42)
     bar(minBtn, 0, 0, 10, 2)
+    minBtn.Visible = false   -- removed: the X button now folds the menu into the mini avatar
     -- settings gear: centre of the top bar. hover = metallic black/white sheen + spin, hold = fast spin + glow
     local panelOpen, setPanel = false, nil
 
@@ -3926,6 +5344,7 @@ function Yqantg:CreateWindow(cfg)
     })
     bind(gearBtn, "BackgroundColor3", "Element")
     corner(gearBtn, 500)   -- always a full circle, also while it grows on hover
+    liquidGlass(gearBtn)
     local metal = create("Frame", {
         Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 2, Parent = gearBtn,
     })
@@ -3981,7 +5400,7 @@ function Yqantg:CreateWindow(cfg)
     closeBtn.MouseEnter:Connect(function() tween(closeBtn, .15, { BackgroundColor3 = WHITE }); cx.TextColor3 = Color3.new(0, 0, 0) end)
     closeBtn.MouseLeave:Connect(function() tween(closeBtn, .15, { BackgroundColor3 = resolve("Element") }); cx.TextColor3 = resolve("SubText") end)
 
-    makeDraggable(top, Root, function() return scale.Scale end, nil, "full")
+    if not FL() then makeDraggable(top, Root, function() return scale.Scale end, nil, "full") end
     -- window "lifts" off the surface while dragging, drops back with a bounce
     local lifted, liftTrack = false, nil
     top.InputBegan:Connect(function(i)
@@ -4001,17 +5420,108 @@ function Yqantg:CreateWindow(cfg)
         end
     end)
 
+    ------------------------------------------------ analog clock (real time, top bar, right side)
+    do
+        local D = 42                                   -- dial diameter
+        local dial = create("Frame", {
+            Name = "Clock", AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -52, .5, 0),
+            Size = UDim2.fromOffset(D, D), BackgroundColor3 = Color3.fromRGB(10, 10, 12), BorderSizePixel = 0, ZIndex = 5, Parent = top,
+        })
+        corner(dial, D)
+        local ring = create("UIStroke", { Thickness = 1.6, Transparency = 0.15, Color = WHITE, Parent = dial })
+        bind(ring, "Color", "Accent")
+        -- soft inner gloss so the black face has depth
+        local gloss = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .3), Size = UDim2.fromScale(.7, .4), BackgroundColor3 = WHITE, BackgroundTransparency = 0.93, BorderSizePixel = 0, ZIndex = 5, Parent = dial })
+        corner(gloss, 100)
+
+        -- 12 tick marks (long at 3/6/9/12 are replaced by numerals)
+        for h = 0, 11 do
+            local a = math.rad(h * 30)
+            if h % 3 == 0 then
+                create("TextLabel", {
+                    AnchorPoint = Vector2.new(.5, .5), Size = UDim2.fromOffset(12, 12), BackgroundTransparency = 1, ZIndex = 6,
+                    Position = UDim2.new(.5, math.sin(a) * 14.2, .5, -math.cos(a) * 14.2),
+                    Text = tostring(h == 0 and 12 or h), TextSize = 10, Font = Enum.Font.GothamBlack, TextColor3 = WHITE,
+                    TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center, Parent = dial,
+                })
+            else
+                local tk = create("Frame", {
+                    AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(.5, math.sin(a) * 16.5, .5, -math.cos(a) * 16.5),
+                    Size = UDim2.fromOffset(2, 2), BackgroundColor3 = Color3.fromRGB(190, 190, 195), BorderSizePixel = 0, ZIndex = 6, Parent = dial,
+                })
+                corner(tk, 2)
+            end
+        end
+
+        -- a hand = full-size transparent holder rotated around the dial centre, with the visible bar inside
+        local function hand(len, thick, color, z)
+            local h = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = z, Parent = dial })
+            local bar = create("Frame", { AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, .5, 1), Size = UDim2.fromOffset(thick, len), BackgroundColor3 = color, BorderSizePixel = 0, ZIndex = z, Parent = h })
+            corner(bar, thick)
+            return h
+        end
+        local hHand = hand(8, 2.4, WHITE, 7)
+        local mHand = hand(12, 1.8, WHITE, 8)
+        local sHand = hand(14, 1, Color3.fromRGB(255, 60, 70), 9)
+        local pivot = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(5, 5), BackgroundColor3 = Color3.fromRGB(255, 60, 70), BorderSizePixel = 0, ZIndex = 10, Parent = dial })
+        corner(pivot, 5)
+
+        -- digital readout beside the dial (hidden when the window is narrow)
+        local dig = create("TextLabel", {
+            AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -100, .5, -6), Size = UDim2.fromOffset(62, 16), BackgroundTransparency = 1,
+            Text = "", TextSize = 13, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5, Parent = top,
+        })
+        bind(dig, "TextColor3", "Text")
+        local dat = create("TextLabel", {
+            AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -100, .5, 9), Size = UDim2.fromOffset(62, 12), BackgroundTransparency = 1,
+            Text = "", TextSize = 10, Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5, Parent = top,
+        })
+        bind(dat, "TextColor3", "SubText")
+
+        local lastSec = -1
+        local function tickClock()
+            local d = os.date("*t")
+            if d.sec == lastSec then return end
+            lastSec = d.sec
+            sHand.Rotation = d.sec * 6
+            mHand.Rotation = d.min * 6 + d.sec * 0.1
+            hHand.Rotation = (d.hour % 12) * 30 + d.min * 0.5
+            dig.Text = string.format("%02d:%02d:%02d", d.hour, d.min, d.sec)
+            dat.Text = string.format("%02d/%02d/%04d", d.day, d.month, d.year)
+            local wide = (top.AbsoluteSize.X / math.max(scale.Scale, 0.01)) >= 440
+            dig.Visible = wide; dat.Visible = wide
+            dial.Visible = (top.AbsoluteSize.X / math.max(scale.Scale, 0.01)) >= 330
+        end
+        tickClock()
+        animate(dial, tickClock, vgate)
+    end
+
     -- shimmering line under the topbar
     local line = create("Frame", { Position = UDim2.new(0, 0, 1, -2), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = top })
     local lineG = gradient(line, "GlowGrad")
     animate(line, function(t) lineG.Offset = Vector2.new(math.sin(t * 1.1) * 0.7, 0) end, vgate)
+    if HY() then line.Visible = false end
 
     ------------------------------------------------ body
-    local Body = create("CanvasGroup", { Position = UDim2.fromOffset(0, TOP), Size = UDim2.new(1, 0, 1, -TOP), BackgroundTransparency = 1, Parent = Main })
+    local Body = create("Frame", { Position = UDim2.fromOffset(0, TOP), Size = UDim2.new(1, 0, 1, -TOP), BackgroundTransparency = 1, BorderSizePixel = 0, ClipsDescendants = true, Parent = Main })
 
     local side = create("Frame", { Size = UDim2.new(0, SIDE, 1, 0), BorderSizePixel = 0, Parent = Body })
     bind(side, "BackgroundColor3", "Side")
-    sheen(side, 90, 205)
+    local sideSh = sheen(side, 90, 205)
+    if HY() then
+        -- floating dock: detached, rounded, gap to the content card
+        side.Position = UDim2.fromOffset(FL() and 6 or 0, 2); side.Size = UDim2.new(0, SIDE - 6, 1, -8)
+        corner(side, 20)
+        local sideSt = stroke(side, "Stroke", 1, 0.4)
+        local sideBev = bevelGrad(sideSt)
+        glassSkin(side, { grad = sideSh, stroke = sideSt, strokeGrad = sideBev, strength = 0.85 })   -- dock = glass
+        Window._sideGlass = true
+        if FL() then
+            local vh = create("Frame", { Position = UDim2.new(0, SIDE - 4, 0, 12), Size = UDim2.new(0, 1, 1, -28), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 2, Parent = Body })
+            local g = gradient(vh, "AccentGrad", NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 1) }))
+            g.Rotation = 90
+        end
+    end
 
     local search = create("TextBox", {
         Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 26), BorderSizePixel = 0, Text = "",
@@ -4019,7 +5529,7 @@ function Yqantg:CreateWindow(cfg)
         TextXAlignment = Enum.TextXAlignment.Left, Parent = side,
     })
     bind(search, "BackgroundColor3", "Element"); bind(search, "TextColor3", "Text"); bind(search, "PlaceholderColor3", "SubText")
-    corner(search, 13)
+    corner(search, 6)
     stroke(search, "Stroke", 1, 0.6)
     create("UIPadding", { PaddingLeft = UDim.new(0, 12), Parent = search })
 
@@ -4028,7 +5538,7 @@ function Yqantg:CreateWindow(cfg)
         Position = UDim2.fromOffset(6, 42), Size = UDim2.new(1, -12, 0, 32), BackgroundColor3 = WHITE,
         BorderSizePixel = 0, Visible = false, Parent = side,
     })
-    corner(indicator, 10)
+    corner(indicator, 5)
     gradient(indicator, "AccentGrad", NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0.93) }))
     create("UIStroke", { Thickness = 1, Transparency = 0.82, Color = WHITE, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = indicator })
     local ipip = create("Frame", { AnchorPoint = Vector2.new(0, .5), Position = UDim2.new(0, 0, .5, 0), Size = UDim2.fromOffset(3, 16), BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = indicator })
@@ -4036,12 +5546,28 @@ function Yqantg:CreateWindow(cfg)
     gradient(ipip, "AccentGrad").Rotation = 90
 
     local tabList = create("ScrollingFrame", {
-        Position = UDim2.fromOffset(6, 42), Size = UDim2.new(1, -12, 1, -48), BackgroundTransparency = 1,
+        Position = UDim2.fromOffset(6, 42), Size = UDim2.new(1, -12, 1, -92), BackgroundTransparency = 1,
         BorderSizePixel = 0, ScrollBarThickness = 0, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), Parent = side,
     })
     create("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder, Parent = tabList })
+    -- pinned footer: tabs created with { Pinned = true } live here, always visible under the list
+    local pinSep = create("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 10, 1, -44), Size = UDim2.new(1, -20, 0, 1), BorderSizePixel = 0, BackgroundTransparency = 0.5, Parent = side })
+    bind(pinSep, "BackgroundColor3", "Stroke")
+    local pinHolder = create("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 6, 1, -6), Size = UDim2.new(1, -12, 0, 34), BackgroundTransparency = 1, Parent = side })
+    create("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder, VerticalAlignment = Enum.VerticalAlignment.Bottom, Parent = pinHolder })
 
     local content = create("Frame", { Position = UDim2.fromOffset(SIDE, 0), Size = UDim2.new(1, -SIDE, 1, 0), BackgroundTransparency = 1, ClipsDescendants = true, Parent = Body })
+    if HY() then
+        -- big rounded glass card; the background picture moves inside it so it is rounded too
+        content.Position = UDim2.fromOffset(SIDE + (FL() and 6 or 0), 2); content.Size = UDim2.new(1, -SIDE - (FL() and 12 or 0), 1, -8)
+        content.BackgroundTransparency = 0.3
+        bind(content, "BackgroundColor3", "Panel")
+        corner(content, 22)
+        bevelGrad(stroke(content, "Stroke", 1, 0.4))
+        bgImg.Parent = content; bgImg.ZIndex = 0
+        local bc = bgImg:FindFirstChildOfClass("UICorner")
+        if bc then bc.CornerRadius = UDim.new(0, 22) end
+    end
 
     -- 3D resize grip
     local grip = create("TextButton", {
@@ -4087,7 +5613,7 @@ function Yqantg:CreateWindow(cfg)
     search:GetPropertyChangedSignal("Text"):Connect(function()
         local q = search.Text:lower()
         for _, t in ipairs(Window.Tabs) do
-            t.Button.Visible = q == "" or t.Name:lower():find(q, 1, true) ~= nil
+            t.Button.Visible = q == "" or t.Pinned == true or t.Name:lower():find(q, 1, true) ~= nil
         end
     end)
 
@@ -4098,13 +5624,14 @@ function Yqantg:CreateWindow(cfg)
         Position = UDim2.fromOffset(0, TOP), Size = UDim2.new(1, 0, 1, -TOP), BackgroundTransparency = 1,
         Text = "", AutoButtonColor = false, Visible = false, ZIndex = 28, Parent = Main,
     })
-    local panel = create("CanvasGroup", {
+    local panel = create("Frame", {
         AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, TOP + 10), Size = UDim2.fromOffset(PW, 300),
-        BorderSizePixel = 0, Visible = false, ZIndex = 30, Parent = Main,
+        BorderSizePixel = 0, Visible = false, ClipsDescendants = true, ZIndex = 30, Parent = Main,
     })
     bind(panel, "BackgroundColor3", "Side")
-    corner(panel, 14)
+    corner(panel, 8)
     sheen(panel, 70, 150)
+    liquidGlass(panel, { nobg = true, radius = HY() and 14 or 8, strength = 0.9 })     -- settings popup = glass
     glowStroke(panel, 1.4, 60, 0.15, { gate = function() return panelOpen end })
 
     -- header
@@ -4129,10 +5656,11 @@ function Yqantg:CreateWindow(cfg)
         BorderSizePixel = 0, AutoButtonColor = false, Text = "", ZIndex = 31, Parent = panel,
     })
     bind(pClose, "BackgroundColor3", "Element")
-    corner(pClose, 8)
+    corner(pClose, 500)
+    liquidGlass(pClose)
     local pcx = drawIcon(pClose, "cross", { size = 11, color = "SubText", z = 32, thick = 1.8 })
-    pClose.MouseEnter:Connect(function() tween(pClose, 0.15, { BackgroundColor3 = WHITE }); iconTween(pcx, 0.15, BLACK) end)
-    pClose.MouseLeave:Connect(function() tween(pClose, 0.15, { BackgroundColor3 = resolve("Element") }); iconTween(pcx, 0.15, resolve("SubText")) end)
+    pClose.MouseEnter:Connect(function() tween(pClose, 0.15, { BackgroundColor3 = Yqantg.Glass.Hi, BackgroundTransparency = 0.3 }); iconTween(pcx, 0.15, BLACK) end)
+    pClose.MouseLeave:Connect(function() tween(pClose, 0.15, { BackgroundColor3 = resolve("Element"), BackgroundTransparency = 0.86 }); iconTween(pcx, 0.15, resolve("SubText")) end)
     local sep = create("Frame", { Position = UDim2.fromOffset(0, 43), Size = UDim2.new(1, 0, 0, 1), BorderSizePixel = 0, ZIndex = 31, Parent = panel })
     bind(sep, "BackgroundColor3", "Stroke")
 
@@ -4153,7 +5681,7 @@ function Yqantg:CreateWindow(cfg)
             LayoutOrder = cardOrder, ZIndex = 32, Parent = scroll,
         })
         bind(c, "BackgroundColor3", "Element")
-        corner(c, 10)
+        corner(c, 6)
         stroke(c, "Stroke", 1, 0.55)
         create("UIPadding", { PaddingTop = UDim.new(0, 9), PaddingBottom = UDim.new(0, 10), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = c })
         create("UIListLayout", { Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder, Parent = c })
@@ -4239,19 +5767,26 @@ function Yqantg:CreateWindow(cfg)
             tween(kscale, 0.2, { Scale = 1 }, Enum.EasingStyle.Back)
             if commitOnRelease and shown ~= nil then set(shown); render() end
         end
+        local armed = false
         hit.InputBegan:Connect(function(i)
             if isPress(i) and not tracked then
-                tracked = i
-                gx, gw = track.AbsolutePosition.X, track.AbsoluteSize.X
-                scroll.ScrollingEnabled = false
-                tween(kscale, 0.15, { Scale = 1.25 }, Enum.EasingStyle.Back)
-                drag(i.Position.X)
+                tracked = i; armed = false
+                guardTouch(i, function()
+                    if tracked ~= i then return end
+                    armed = true
+                    gx, gw = track.AbsolutePosition.X, track.AbsoluteSize.X
+                    scroll.ScrollingEnabled = false
+                    tween(kscale, 0.15, { Scale = 1.25 }, Enum.EasingStyle.Back)
+                    drag(i.Position.X)
+                end, function()
+                    if tracked == i then tracked = nil; armed = false end
+                end)
                 i.Changed:Connect(function()
                     if i.UserInputState == Enum.UserInputState.End and tracked == i then finish() end
                 end)
             end
         end)
-        connect(UserInputService.InputChanged, function(i) if tracked and ownsMove(tracked, i) then drag(i.Position.X) end end)
+        connect(UserInputService.InputChanged, function(i) if tracked and armed and ownsMove(tracked, i) then drag(i.Position.X) end end)
         connect(UserInputService.InputEnded, function(i) if tracked and ownsEnd(tracked, i) then finish() end end)
     end
 
@@ -4336,6 +5871,117 @@ function Yqantg:CreateWindow(cfg)
         Window:SetBackground("anime")
     end)
     buttonRow(bgCard, "REMOVE BACKGROUND", function() Window:SetBackground(false) end)
+
+    -- ANIME GALLERY (girl / boy pictures -> background or the two outer photo cards)
+    do
+        local galCard = card("ANIME GALLERY")
+        local applyTo = "BG"
+        local galleryFill
+
+        local group = {}
+        local function chipRow(items, current, onPick, shared)
+            local r = create("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, LayoutOrder = nextLO(galCard), ZIndex = 33, Parent = galCard })
+            create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = r })
+            local chips = {}
+            local function paint()
+                for key, st in pairs(chips) do st.Transparency = (current() == key) and 0.05 or 1 end
+            end
+            for idx, it in ipairs(items) do
+                local b = create("TextButton", {
+                    Size = UDim2.new(1 / #items, -(6 * (#items - 1)) / #items, 1, 0), BorderSizePixel = 0, AutoButtonColor = false,
+                    Text = "", LayoutOrder = idx, ZIndex = 34, Parent = r,
+                })
+                bind(b, "BackgroundColor3", "Panel"); corner(b, 5)
+                local tl = text(b, it[2], 10, "Text", Enum.Font.GothamBold)
+                tl.Size = UDim2.fromScale(1, 1); tl.TextXAlignment = Enum.TextXAlignment.Center; tl.ZIndex = 35
+                chips[it[1]] = stroke(b, "Accent", 1.4, 1)
+                b.MouseButton1Click:Connect(function()
+                    Yqantg:_sfx("Click"); onPick(it[1])
+                    if shared then for _, f in ipairs(shared) do f() end else paint() end
+                end)
+            end
+            onTheme(paint); paint()
+            if shared then shared[#shared + 1] = paint end
+            return paint
+        end
+
+        local function pickCat(c)
+            Yqantg.AnimeGender = c
+            Window:ShuffleCards()
+            if galleryFill then galleryFill() end
+        end
+        local curCat = function() return Yqantg.AnimeGender or "Both" end
+        chipRow({ { "Both", "BOTH" }, { "Girl", "GIRL" }, { "Boy", "BOY" }, { "Mix", "MIX" } }, curCat, pickCat, group)
+        chipRow({ { "Flower", "FLOWER" }, { "Space", "SPACE" }, { "Scenery", "SCENERY" }, { "City", "CITY" } }, curCat, pickCat, group)
+        chipRow({ { "BG", "BACKGROUND" }, { "L", "LEFT CARD" }, { "R", "RIGHT CARD" } },
+            function() return applyTo end,
+            function(k) applyTo = k end)
+
+        local grid = create("Frame", { Size = UDim2.new(1, 0, 0, 110), BackgroundTransparency = 1, LayoutOrder = nextLO(galCard), ZIndex = 33, Parent = galCard })
+        create("UIGridLayout", {
+            CellSize = UDim2.new(1 / 3, -4, 0, 52), CellPadding = UDim2.fromOffset(6, 6),
+            SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid,
+        })
+        local thumbs = {}
+        for i = 1, 6 do
+            local t = create("ImageButton", {
+                BorderSizePixel = 0, AutoButtonColor = false, ScaleType = Enum.ScaleType.Crop, Image = "",
+                LayoutOrder = i, ZIndex = 34, Parent = grid,
+            })
+            bind(t, "BackgroundColor3", "Panel"); corner(t, 5)
+            local st = stroke(t, "Stroke", 1, 0.3)
+            local lbl = create("TextLabel", {
+                BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 5, 1, -3), Size = UDim2.new(1, -10, 0, 10),
+                Text = "", TextSize = 8, Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextStrokeTransparency = 0.4,
+                TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 36, Parent = t,
+            })
+            t.MouseEnter:Connect(function() tween(st, 0.15, { Color = resolve("Accent"), Transparency = 0 }) end)
+            t.MouseLeave:Connect(function() tween(st, 0.2, { Color = resolve("Stroke"), Transparency = 0.3 }) end)
+            local item = { btn = t, lbl = lbl }
+            thumbs[i] = item
+            t.MouseButton1Click:Connect(function()
+                if not item.asset then return end
+                Yqantg:_sfx("Click")
+                if applyTo == "BG" then Window:SetBackground(item.asset)
+                else Window:SetPortrait(applyTo, item.asset) end
+            end)
+        end
+
+        local busy = false
+        function galleryFill()
+            if busy then return end
+            if not Compat.canAssets then
+                Yqantg:Notify({ Title = "Images unavailable", Content = "Needs writefile + getcustomasset (or put rbxassetid ids in Yqantg.AnimeCustom).", Type = "Warning" })
+                return
+            end
+            busy = true
+            for _, it in ipairs(thumbs) do it.btn.Image = ""; it.asset = nil; it.lbl.Text = "..." end
+            task.spawn(function()
+                for i, it in ipairs(thumbs) do
+                    if Yqantg._unloaded or not it.btn.Parent then break end
+                    local g
+                    if Yqantg.AnimeGender == "Both" or Yqantg.AnimeGender == nil then g = (i % 2 == 1) and "Girl" or "Boy"
+                    else g = resolveGender(Yqantg, nil) end
+                    local asset = Yqantg:_randomAnime(g)
+                    if not asset then Yqantg:_image(string.lower(g), function(a) asset = a end) end
+                    if asset and it.btn.Parent then
+                        it.asset = asset
+                        it.btn.Image = asset
+                        it.lbl.Text = string.upper(g)
+                    else
+                        it.lbl.Text = "-"
+                    end
+                end
+                busy = false
+            end)
+        end
+        Window._galleryFill = galleryFill
+
+        buttonRow(galCard, "REFRESH IMAGES", galleryFill)
+        buttonRow(galCard, "SHUFFLE OUTER CARDS", function() Window:ShuffleCards() end)
+        toggleRow(galCard, "Auto-rotate cards", function() return Yqantg.GalleryRotate ~= false end, function(b) Yqantg.GalleryRotate = b end)
+        toggleRow(galCard, "Outer HUD (outside window)", function() return not Window._hideDecor end, function(b) Window:SetDecor(b) end)
+    end
 
     -- SOUND & INPUT
     local sndCard = card("SOUND & INPUT")
@@ -4545,10 +6191,11 @@ function Yqantg:CreateWindow(cfg)
         if state == panelOpen then return end
         panelOpen = state
         ptok = ptok + 1
+        if state and Window._galleryFill and not Window._galleryDone then Window._galleryDone = true; Window._galleryFill() end
         local my = ptok
         if state then
             panel.Size = UDim2.fromOffset(PW, math.clamp(fs.Y.Offset - TOP - 22, 160, 430))
-            panel.GroupTransparency = 1; pscale.Scale = 0.55
+            gt(panel, 1); pscale.Scale = 0.55
             panel.Position = UDim2.new(.5, 0, 0, TOP - 6)
             panel.Visible = true; scrim.Visible = true
             scroll.CanvasPosition = Vector2.new(0, 0)
@@ -4576,69 +6223,69 @@ function Yqantg:CreateWindow(cfg)
     local restPos
     local tok = 0
 
+    -- centre of the mini orb in the gui's own coordinates (nil when there is no orb)
+    local function orbCenter()
+        local o = Window._orb
+        if not (o and o.Parent) then return nil end
+        local gs = gui.AbsoluteSize
+        if gs.X < 2 then
+            local c = workspace.CurrentCamera
+            gs = c and c.ViewportSize or Vector2.new(800, 600)
+        end
+        local p, sz = o.Position, o.Size
+        return UDim2.fromOffset(p.X.Scale * gs.X + p.X.Offset + sz.X.Offset / 2, p.Y.Scale * gs.Y + p.Y.Offset + sz.Y.Offset / 2)
+    end
+
     local function intro()
         tok = tok + 1
         local my = tok
         restPos = restPos or Root.Position
         Root.Visible = true
-        -- start state: low, tilted, small, transparent, stack collapsed
-        Root.Position = UDim2.new(restPos.X.Scale, restPos.X.Offset, restPos.Y.Scale, restPos.Y.Offset + 60)
-        Root.Rotation = -9
-        scale.Scale = Window._scale * 0.78
-        Main.GroupTransparency = 1
-        introV.Value = 0
-        glow.Thickness = 0.5
-        for _, p in ipairs(popItems) do p.Scale = 0 end
-        title.TextTransparency = 1; subtitle.TextTransparency = 1
-        -- fly in
-        tween(Main, 0.45, { GroupTransparency = 0 }, Enum.EasingStyle.Quad)
-        tween(scale, 0.75, { Scale = Window._scale }, Enum.EasingStyle.Back)
-        tween(Root, 0.8, { Rotation = 0, Position = restPos }, Enum.EasingStyle.Back)
-        tween(introV, 0.9, { Value = 1 }, Enum.EasingStyle.Back)
-        tween(glow, 0.8, { Thickness = 2 })
+        -- smooth + light: one scale/move/fade, nothing else animates while it plays
+        Window._busy = true
+        Window._settled = false
+        task.delay(0.4, function() if my == tok then Window._busy = false; Window._settled = true end end)
+        local from = orbCenter()
+        Root.Rotation = 0
+        Root.Position = from or UDim2.new(restPos.X.Scale, restPos.X.Offset, restPos.Y.Scale, restPos.Y.Offset + 16)
+        scale.Scale = Window._scale * (from and 0.12 or 0.92)
+        gt(Main, 1)
+        introV.Value = 1
+        for _, p in ipairs(popItems) do p.Scale = 1 end
+        title.TextTransparency = 0; subtitle.TextTransparency = 0
+        for _, t in ipairs(Window.Tabs) do t.Label.TextTransparency = 0 end
+        tween(Main, 0.22, { GroupTransparency = 0 }, Enum.EasingStyle.Quad)
+        tween(scale, 0.34, { Scale = Window._scale }, Enum.EasingStyle.Quint)
+        tween(Root, 0.34, { Position = restPos }, Enum.EasingStyle.Quint)
         Yqantg:_syncBlur()
         Yqantg:_sfx("Open")
-        -- staggered pop-in of top bar / tabs / sections
-        for i, p in ipairs(popItems) do
-            task.delay(0.22 + i * 0.06, function() if my == tok then tween(p, 0.5, { Scale = 1 }, Enum.EasingStyle.Back) end end)
+        if Yqantg.Island ~= false and HY() then
+            pcall(function() Yqantg:IslandShow(tostring(cfg.Title or "Yqantg Hub"), "Menu opened", 2) end)
         end
-        task.delay(0.3, function()
-            if my == tok then
-                tween(title, 0.4, { TextTransparency = 0 }); tween(subtitle, 0.5, { TextTransparency = 0 })
-            end
-        end)
-        task.spawn(function()
-            RunService.Heartbeat:Wait()
-            if my ~= tok then return end
-            for i, t in ipairs(Window.Tabs) do
-                t.Label.TextTransparency = 1
-                task.delay(0.3 + i * 0.06, function()
-                    if my == tok and t.Label.Parent then tween(t.Label, 0.4, { TextTransparency = 0 }) end
-                end)
-            end
-            if Window.ActiveTab then Window.ActiveTab:_cascade(0.3) end
-        end)
     end
 
     local function outro()
         Yqantg:_lock("hover" .. tostring(Window), false)
         tok = tok + 1
         local my = tok
-        restPos = Root.Position
+        if Window._settled ~= false then restPos = Root.Position end
+        Window._busy = true
         setPanel(false)
-        tween(Main, 0.32, { GroupTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-        tween(scale, 0.38, { Scale = Window._scale * 0.82 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
-        tween(Root, 0.38, {
-            Rotation = 7,
-            Position = UDim2.new(restPos.X.Scale, restPos.X.Offset, restPos.Y.Scale, restPos.Y.Offset + 50),
+        local to = orbCenter()
+        tween(Main, 0.2, { GroupTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+        tween(scale, 0.26, { Scale = Window._scale * (to and 0.12 or 0.92) }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+        tween(Root, 0.26, {
+            Position = to or UDim2.new(restPos.X.Scale, restPos.X.Offset, restPos.Y.Scale, restPos.Y.Offset + 16),
         }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-        tween(introV, 0.32, { Value = 0 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-        tween(glow, 0.3, { Thickness = 0.5 })
         Yqantg:_syncBlur()
         Yqantg:_sfx("Close")
-        task.delay(0.42, function()
+        if Yqantg.Island ~= false and HY() then
+            pcall(function() Yqantg:IslandShow(tostring(cfg.Title or "Yqantg Hub"), "Hidden  ·  tap the mini to reopen", 2) end)
+        end
+        task.delay(0.3, function()
             if my ~= tok then return end
             Root.Visible = false
+            Window._busy = false
             Root.Rotation = 0
             Root.Position = restPos
             scale.Scale = Window._scale
@@ -4665,7 +6312,7 @@ function Yqantg:CreateWindow(cfg)
         Yqantg:_syncBlur()   -- minimized = no blur, restored = blur again
         setPanel(false)
         Yqantg:_sfx("Click")
-        grip.Visible = not Window.Minimized
+        grip.Visible = not Window.Minimized and not FL()
         if Window.Minimized then
             savedPos = Root.Position
             tween(liftV, 0.25, { Value = 12 })
@@ -4694,12 +6341,13 @@ function Yqantg:CreateWindow(cfg)
         end
     end
 
+    -- X button: the window flies into the mini orb and stays there; tap the orb (or the toggle key) to reopen.
+    -- Use Window:Destroy() if you really want it gone.
     function Window:Close()
-        if Window._closing then return end
-        Window._closing = true
-        Window.Visible = false
-        outro()
-        task.delay(0.5, function() Window:Destroy() end)
+        if not Window.Visible then return end
+        if Window._makeOrb then Window._makeOrb() end   -- guarantee a mini exists, even if ToggleButton = false
+        Window:Toggle(false)
+        if Window._orbPop then task.delay(0.3, Window._orbPop) end
     end
 
     function Window:Destroy()
@@ -4710,19 +6358,33 @@ function Yqantg:CreateWindow(cfg)
         Yqantg:_lock("press" .. tostring(Window), false)
         Yqantg:_syncBlur()
     end
-    function Window:SetTitle(s, sub) title.Text = s or title.Text; if sub then subtitle.Text = "●  " .. sub end end
+    function Window:SetTitle(s, sub) title.Text = s or title.Text; task.delay(0.05, fitHeader); if Window._plateLbl and s then Window._plateLbl.Text = "//  " .. string.upper(tostring(s)) end; if sub then subtitle.Text = "●  " .. sub; task.delay(0.05, fitHeader) end end
     function Window:Notify(o) Yqantg:Notify(o) end
 
     -- background image (id / url / "anime"); transparency 0 = solid image, 1 = invisible
     Window._bgAlpha = 0.6
     Window._panels = {}
     function Window:_glass()
-        local on = bgImg.Visible
-        for _, p in ipairs(Window._panels) do
-            if p.frame.Parent then p.frame.BackgroundTransparency = p.clear and 1 or (on and 0.35 or 0) end
+        local fl = FL()
+        local on = bgImg.Visible or HY()
+        local function rim(f, enabled)
+            local st = f and f:FindFirstChildOfClass("UIStroke")
+            if st then st.Enabled = enabled end
         end
-        side.BackgroundTransparency = on and 0.25 or 0
-        top.BackgroundTransparency  = on and 0.25 or 0
+        Main.BackgroundTransparency = HY() and 1 or 0
+        if Window._pill and not Window._pillGlass then Window._pill.BackgroundTransparency = fl and 1 or 0.22; rim(Window._pill, not fl) end
+        for _, p in ipairs(Window._panels) do
+            if p.frame.Parent and not p.glass then            -- glass sections draw themselves (gradient fill + rim)
+                p.frame.BackgroundTransparency = (p.clear or fl) and 1 or (on and 0.35 or 0)
+                rim(p.frame, not fl)
+            end
+        end
+        if not Window._sideGlass then
+            side.BackgroundTransparency = fl and 1 or (on and 0.22 or 0)
+            rim(side, not fl)
+        end
+        top.BackgroundTransparency  = HY() and 1 or (on and 0.25 or 0)
+        if HY() then content.BackgroundTransparency = fl and 1 or 0.3; rim(content, not fl) end
     end
     function Window:SetBackgroundTransparency(t)
         Window._bgAlpha = math.clamp(tonumber(t) or 0.6, 0, 1)
@@ -4737,40 +6399,36 @@ function Yqantg:CreateWindow(cfg)
         Yqantg:_image(src, function(asset)
             if not bgImg.Parent then return end
             bgImg.Image = asset
-            bgImg.Visible = true
+            bgImg.Visible = not FL()
             bgImg.ImageTransparency = 1
             Window:_glass()
             tween(bgImg, 0.5, { ImageTransparency = Window._bgAlpha })
         end)
     end
 
-    -- BUILT-IN decorations (locked: not configurable from example / scripts).
-    --  1) anime girl peeking from behind the LEFT edge of the window
-    --  2) white mask sitting on the BOTTOM-LEFT corner (in front of the window)
-    -- No frame / no border. They move with the UI: parallax with the cursor, lift while dragging,
-    -- bob when minimized (then hidden). Click one and it hops.
-    local DECOR = {
-        {   -- anime girl
-            Image = "https://raw.githubusercontent.com/anhyeeuemnhieulam-ai/makingkiba/refs/heads/main/2770-removebg-preview.png",
-            W = 150, H = 150, Anchor = Vector2.new(0, 0), Pos = UDim2.new(0, -100, 0, 64), Z = 1, Par = 1,
-        },
-        {   -- white mask, bottom-left corner
-            Image = "https://raw.githubusercontent.com/anhyeeuemnhieulam-ai/makingkiba/refs/heads/main/IMG_20261112_075530.png",
-            W = 66, H = 100, Anchor = Vector2.new(0, 1), Pos = UDim2.new(0, -24, 1, 6), Z = 3, Par = 1.3,   -- W~H*0.66 so no empty padding: hugs the corner
-        },
+    -- BUILT-IN mascot (locked: not configurable from example / scripts).
+    -- Anime girl peeks out from behind the LEFT edge of the window, no frame / no border,
+    -- and moves with the UI: parallax with the cursor, lift while dragging, bob when minimized.
+    -- Click her and she hops.
+    local MASCOT = {
+        Image = "https://raw.githubusercontent.com/anhyeeuemnhieulam-ai/makingkiba/refs/heads/main/2770-removebg-preview.png",
+        Size  = 150,   -- picture size
+        Show  = 100,   -- how many px stick out of the left edge (rest hides behind the window)
+        Y     = 64,    -- distance from the window's top edge
     }
-    for _, def in ipairs(DECOR) do
-        local sz = def.H
+    if Yqantg.Decor == false or cfg.Decor == false then
+        local sz, show = MASCOT.Size, MASCOT.Show
         local holder = create("Frame", {
-            Name = "Decor", AnchorPoint = def.Anchor, Position = def.Pos, Size = UDim2.fromOffset(def.W, def.H),
-            BackgroundTransparency = 1, ZIndex = def.Z, Parent = Root,   -- Z 1 = behind the window face (peeks out), Z 3 = in front
+            Name = "Mascot", AnchorPoint = Vector2.new(0, 0),
+            Position = UDim2.fromOffset(-show, MASCOT.Y), Size = UDim2.fromOffset(sz, sz),
+            BackgroundTransparency = 1, ZIndex = 1, Parent = Root,   -- below the window face (ZIndex 2) = peeks from behind
         })
         local pic = create("ImageButton", {
             Name = "Pic", AnchorPoint = Vector2.new(.5, 1), Position = UDim2.fromScale(.5, 1), Size = UDim2.fromScale(1, 1),
             BackgroundTransparency = 1, AutoButtonColor = false, ImageTransparency = 1,
-            ScaleType = Enum.ScaleType.Fit, BorderSizePixel = 0, ZIndex = def.Z, Parent = holder,   -- no corner, no stroke
+            ScaleType = Enum.ScaleType.Fit, BorderSizePixel = 0, ZIndex = 1, Parent = holder,   -- no corner, no stroke
         })
-        Yqantg:_image(def.Image, function(asset)
+        Yqantg:_image(MASCOT.Image, function(asset)
             if not pic.Parent then return end
             pic.Image = asset
             tween(pic, 0.5, { ImageTransparency = 0 })
@@ -4778,7 +6436,7 @@ function Yqantg:CreateWindow(cfg)
 
         local hop = 0
         animate(holder, function(t)
-            local k = Yqantg.Depth * def.Par
+            local k = Yqantg.Depth
             -- same motion as the UI layers: slides against the cursor + lifts while dragging
             local ox = -par.x * 12 * k
             local oy = -par.y * 8 * k - liftV.Value * 0.6 * k
@@ -4788,7 +6446,7 @@ function Yqantg:CreateWindow(cfg)
                 oy = oy + math.sin(t * 2.2) * 3
                 rot = math.sin(t * 1.6) * 1.4
             end
-            holder.Position = UDim2.new(def.Pos.X.Scale, def.Pos.X.Offset + ox, def.Pos.Y.Scale, def.Pos.Y.Offset + oy)
+            holder.Position = UDim2.fromOffset(-show + ox, MASCOT.Y + oy)
             holder.Rotation = rot
             holder.Visible = not Window.Minimized
             -- idle breathing
@@ -4814,67 +6472,140 @@ function Yqantg:CreateWindow(cfg)
     end)
 
     -- floating orb (mobile friendly)
-    if cfg.ToggleButton ~= false then
+    local function makeOrb()
+        if Window._orb and Window._orb.Parent then return end
+        local OS = 52
         local orb = create("TextButton", {
-            Name = "YqantgOrb", Position = UDim2.new(0, 14, .5, -22), Size = UDim2.fromOffset(44, 44),
-            BackgroundColor3 = WHITE, BorderSizePixel = 0, AutoButtonColor = false,
+            Name = "YqantgOrb", Position = UDim2.new(0, 14, .5, -OS / 2), Size = UDim2.fromOffset(OS, OS),
+            BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, AutoButtonColor = false,
             Text = "", ZIndex = 50, Parent = gui,
         })
-        corner(orb, 22)
-        gradient(orb, "BtnGrad").Rotation = 90
+        corner(orb, 100)
+        local osc = create("UIScale", { Parent = orb })
+
+        -- your own avatar (headshot); Yqantg.OrbAvatar = false -> old behaviour (cfg.ToggleIcon / random picture)
         local letter = create("TextLabel", {
             BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 51,
-            Text = (cfg.Title or "N"):sub(1, 1):upper(), TextColor3 = WHITE, TextSize = 20,
-            Font = Enum.Font.GothamBlack, Parent = orb,
+            Text = (cfg.Title or "N"):sub(1, 1):upper(), TextColor3 = WHITE, TextSize = 20, Font = Enum.Font.GothamBlack, Parent = orb,
         })
-        local orbPic = create("ImageLabel", {
-            BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 51, ImageTransparency = 1,
-            ScaleType = Enum.ScaleType.Crop, Parent = orb,
+        local pic = create("ImageLabel", {
+            BackgroundTransparency = 1, Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8), ZIndex = 51,
+            ScaleType = Enum.ScaleType.Crop, ImageTransparency = 1, Parent = orb,
         })
-        corner(orbPic, 22)
-        Yqantg:_image(cfg.ToggleIcon ~= nil and cfg.ToggleIcon or Yqantg.Icons.Orb, function(asset)
-            if not orbPic.Parent then return end
-            orbPic.Image = asset
-            tween(orbPic, 0.4, { ImageTransparency = 0 })
-            tween(letter, 0.3, { TextTransparency = 1 })
+        corner(pic, 100)
+        if Yqantg.OrbAvatar ~= false then
+            pic.Image = "rbxthumb://type=AvatarHeadShot&id=" .. LocalPlayer.UserId .. "&w=150&h=150"
+            tween(pic, 0.4, { ImageTransparency = 0 }); tween(letter, 0.3, { TextTransparency = 1 })
+        else
+            Yqantg:_image(cfg.ToggleIcon ~= nil and cfg.ToggleIcon or Yqantg.Icons.Orb, function(asset)
+                if not pic.Parent then return end
+                pic.Image = asset
+                tween(pic, 0.4, { ImageTransparency = 0 }); tween(letter, 0.3, { TextTransparency = 1 })
+            end)
+        end
+
+        -- "BLACK FLASH" rim: black ring + rotating comet edge + crackling lightning + orbiting sparks
+        local black = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(OS + 6, OS + 6), BackgroundTransparency = 1, ZIndex = 49, Parent = orb })
+        corner(black, 100)
+        create("UIStroke", { Thickness = 3.5, Color = Color3.new(0, 0, 0), Transparency = 0.1, Parent = black })
+        -- palette: electric blue + green, with black / white in light and dark shades (independent of the theme)
+        local BF_BLUE, BF_BLUE_D = Color3.fromRGB(58, 140, 255), Color3.fromRGB(8, 40, 120)
+        local BF_GREEN, BF_GREEN_D = Color3.fromRGB(46, 235, 140), Color3.fromRGB(0, 96, 56)
+        local BF_ICE, BF_MINT, BF_BLACK = Color3.fromRGB(200, 230, 255), Color3.fromRGB(196, 255, 228), Color3.fromRGB(2, 6, 12)
+        local BF_PAL = { BF_BLUE, BF_GREEN, BF_ICE, WHITE, BF_MINT }
+        local function bfGrad(parent, c1, c2, d1, d2)      -- comet: bright head -> dark tail -> second colour -> back to the head
+            return create("UIGradient", {
+                Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0, WHITE), ColorSequenceKeypoint.new(0.16, c1), ColorSequenceKeypoint.new(0.4, d1),
+                    ColorSequenceKeypoint.new(0.55, BF_BLACK), ColorSequenceKeypoint.new(0.72, d2), ColorSequenceKeypoint.new(0.88, c2),
+                    ColorSequenceKeypoint.new(1, WHITE),
+                }), Parent = parent,
+            })
+        end
+        local edge = create("UIStroke", { Thickness = 2.2, Color = WHITE, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = orb })
+        local og = bfGrad(edge, BF_BLUE, BF_GREEN, BF_BLUE_D, BF_GREEN_D)
+        local ring2 = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(OS + 14, OS + 14), BackgroundTransparency = 1, ZIndex = 49, Parent = orb })
+        corner(ring2, 100)
+        local r2s = create("UIStroke", { Thickness = 1, Color = WHITE, Transparency = 0.35, Parent = ring2 })
+        local og2 = bfGrad(r2s, BF_GREEN, BF_BLUE, BF_GREEN_D, BF_BLUE_D)
+
+        local R = OS / 2 + 5
+        local arcs = {}
+        for i = 1, 9 do
+            local f = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Size = UDim2.fromOffset(2, 8), BorderSizePixel = 0, BackgroundTransparency = 1, ZIndex = 53, Parent = orb })
+            f.BackgroundColor3 = BF_PAL[(i - 1) % #BF_PAL + 1]
+            arcs[i] = { f = f, a = (i - 1) / 9 * math.pi * 2 }
+        end
+        local sparks = {}
+        for i = 1, 3 do
+            local f = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Size = UDim2.fromOffset(5, 5), Rotation = 45, BorderSizePixel = 0, BackgroundColor3 = ({ BF_ICE, BF_GREEN, WHITE })[i], ZIndex = 53, Parent = orb })
+            sparks[i] = f
+        end
+        animate(orb, function(t)
+            og.Rotation = (t * 150) % 360
+            og2.Rotation = (-t * 70) % 360
+            for _, ar in ipairs(arcs) do
+                local f = ar.f
+                if math.random() < 0.2 then
+                    local ang = ar.a + (math.random() - 0.5) * 0.5 + t * 0.15
+                    local rr = R + math.random() * 5
+                    f.Position = UDim2.new(.5, math.sin(ang) * rr, .5, -math.cos(ang) * rr)
+                    f.Rotation = math.deg(ang) + (math.random() - 0.5) * 60
+                    f.Size = UDim2.fromOffset(2, 5 + math.random() * 10)
+                    f.BackgroundTransparency = math.random() * 0.25
+                else
+                    f.BackgroundTransparency = math.min(1, f.BackgroundTransparency + 0.4)
+                end
+            end
+            for i, f in ipairs(sparks) do
+                local ang = t * (1.1 + i * 0.35) + i * 2.1
+                local rr = R + 6 + math.sin(t * 2 + i) * 2
+                f.Position = UDim2.new(.5, math.cos(ang) * rr, .5, math.sin(ang) * rr)
+                f.BackgroundTransparency = 0.15 + (math.sin(t * 5 + i) + 1) * 0.2
+            end
         end)
-        local os_ = create("UIStroke", { Thickness = 1.5, Color = WHITE, Parent = orb })
-        local og = gradient(os_, "GlowGrad")
-        animate(orb, function(t) og.Rotation = (t * 90) % 360 end)
-        local osc = create("UIScale", { Parent = orb })
-        -- glossy sphere highlight
-        local hl = create("Frame", {
-            Position = UDim2.fromOffset(9, 5), Size = UDim2.fromOffset(18, 9), BackgroundColor3 = WHITE,
-            BackgroundTransparency = 0.78, BorderSizePixel = 0, Rotation = -28, ZIndex = 52, Parent = orb,
-        })
-        corner(hl, 100)
-        animate(orb, function(t) hl.BackgroundTransparency = 0.78 + math.sin(t * 2) * 0.08 end)
-        local pulse = create("Frame", {
-            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(44, 44),
-            BackgroundTransparency = 1, Parent = orb,
-        })
-        corner(pulse, 100)
-        local ps = create("UIStroke", { Thickness = 1.5, Color = WHITE, Transparency = 0.45, Parent = pulse })
-        local pinfo = TweenInfo.new(2.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, -1)
-        TweenService:Create(pulse, pinfo, { Size = UDim2.fromOffset(76, 76) }):Play()
-        TweenService:Create(ps, pinfo, { Transparency = 1 }):Play()
-        orb.MouseEnter:Connect(function() tween(osc, 0.25, { Scale = 1.12 }, Enum.EasingStyle.Back) end)
+
+        -- periodic strike: shockwave + one diagonal slash + jolt (like the intro's finishing hit)
+        local function strike()
+            if not orb.Parent then return end
+            local col = BF_PAL[math.random(#BF_PAL)]
+            local ring = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(OS, OS), BackgroundTransparency = 1, ZIndex = 48, Parent = orb })
+            corner(ring, 100)
+            local rs = create("UIStroke", { Thickness = 4, Color = col, Parent = ring })
+            tween(ring, 0.55, { Size = UDim2.fromOffset(OS + 70, OS + 70) }, Enum.EasingStyle.Quint)
+            tween(rs, 0.55, { Transparency = 1, Thickness = 0.5 })
+            local sl = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(0, 2), Rotation = -32, BackgroundColor3 = BF_ICE, BorderSizePixel = 0, ZIndex = 54, Parent = orb })
+            tween(sl, 0.12, { Size = UDim2.fromOffset(OS + 46, 2) }, Enum.EasingStyle.Quint)
+            task.delay(0.1, function() tween(sl, 0.3, { BackgroundTransparency = 1 }) end)
+            tween(osc, 0.08, { Scale = 1.2 })
+            task.delay(0.08, function() tween(osc, 0.4, { Scale = 1 }, Enum.EasingStyle.Back) end)
+            task.delay(0.9, function() ring:Destroy(); sl:Destroy() end)
+        end
+        task.spawn(function()
+            while orb.Parent do
+                task.wait(4 + math.random() * 3)
+                if orb.Parent and not Window.Visible then strike() end   -- only while the menu is hidden
+            end
+        end)
+
+        orb.MouseEnter:Connect(function() tween(osc, 0.25, { Scale = 1.1 }, Enum.EasingStyle.Back) end)
         orb.MouseLeave:Connect(function() tween(osc, 0.25, { Scale = 1 }, Enum.EasingStyle.Back) end)
         orb.MouseButton1Down:Connect(function() tween(osc, 0.1, { Scale = 0.9 }) end)
-        orb.MouseButton1Up:Connect(function() tween(osc, 0.3, { Scale = 1.12 }, Enum.EasingStyle.Back) end)
+        orb.MouseButton1Up:Connect(function() tween(osc, 0.3, { Scale = 1.1 }, Enum.EasingStyle.Back) end)
         local moved = 0
         makeDraggable(orb, orb, nil, function(d) moved = math.max(moved, math.abs(d.X) + math.abs(d.Y)) end, "full")
         orb.InputBegan:Connect(function(i) if isPress(i) then moved = 0 end end)
-        local spinT = 0
         orb.MouseButton1Click:Connect(function()
             if moved < 8 then
-                spinT = spinT + 360
-                tween(orb, 0.7, { Rotation = spinT }, Enum.EasingStyle.Back)
+                strike()
                 Window:Toggle()
             end
         end)
         Window._orb = orb
+        Window._orbPop = function() strike() end
     end
+    Window._makeOrb = makeOrb
+    if cfg.ToggleButton ~= false then makeOrb() end
 
     ------------------------------------------------ tabs
     function Window:SelectTab(tab)
@@ -4891,25 +6622,26 @@ function Yqantg:CreateWindow(cfg)
             if prev then
                 prev._tok = (prev._tok or 0) + 1
                 local my = prev._tok
-                tween(prev.Group, 0.22, { GroupTransparency = 1, Position = UDim2.fromOffset(-dir * 44, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+                tween(prev.Group, 0.14, { GroupTransparency = 1, Position = UDim2.fromOffset(-dir * 30, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
                 task.delay(0.24, function()
                     if prev._tok == my and Window.ActiveTab ~= prev then prev.Group.Visible = false end
                 end)
             end
             tab._tok = (tab._tok or 0) + 1
-            tab.Group.Position = UDim2.fromOffset(dir * 44, 0)
-            tab.Group.GroupTransparency = 1
+            tab.Group.Position = UDim2.fromOffset(dir * 30, 0)
+            gt(tab.Group, 1)
             tab.Group.Visible = true
-            tween(tab.Group, 0.5, { GroupTransparency = 0, Position = UDim2.fromOffset(0, 0) }, Enum.EasingStyle.Quint)
+            tween(tab.Group, 0.3, { GroupTransparency = 0, Position = UDim2.fromOffset(0, 0) }, Enum.EasingStyle.Quint)
             tab:_cascade(0.05)
         else
             tab.Group.Visible = true
         end
         Window.ActiveTab = tab
+        if tab._fxUpdate then task.delay(0.05, tab._fxUpdate) end
         task.spawn(function()
             RunService.Heartbeat:Wait()
             if tab.Button.Parent and Window.ActiveTab == tab then
-                local y = 42 + (tab.Button.AbsolutePosition.Y - tabList.AbsolutePosition.Y) / scale.Scale
+                local y = (tab.Button.AbsolutePosition.Y - side.AbsolutePosition.Y) / scale.Scale
                 if not indicator.Visible then
                     indicator.Position = UDim2.fromOffset(6, y)
                     indicator.Visible = true
@@ -4930,24 +6662,29 @@ function Yqantg:CreateWindow(cfg)
             local n = tostring(o.Name or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
             if n == "info" or n == "information" then return ghost() end   -- only the source's Info tab may exist
         end
-        local tab = setmetatable({ Name = o.Name or "Tab", Locked = o.Locked == true, Window = Window, Index = #Window.Tabs + 1, Fit = o.Fit }, Tab)
+        local tab = setmetatable({ Name = o.Name or "Tab", Locked = o.Locked == true, Window = Window, Index = #Window.Tabs + 1, Fit = o.Fit, Pinned = o.Pinned == true }, Tab)
 
         local b = create("TextButton", {
             Size = UDim2.new(1, 0, 0, 32), BackgroundColor3 = WHITE, BackgroundTransparency = 1,
-            BorderSizePixel = 0, AutoButtonColor = false, Text = "", LayoutOrder = #Window.Tabs + 1, Parent = tabList,
+            BorderSizePixel = 0, AutoButtonColor = false, Text = "", LayoutOrder = #Window.Tabs + 1, Parent = o.Pinned and pinHolder or tabList,
         })
-        corner(b, 10)
+        corner(b, 500)
         b.ClipsDescendants = true
+        liquidGlass(b, { nobg = true, strength = 0.6 })
         local lab = text(b, tab.Name, 13, "SubText", Enum.Font.GothamBold)
         lab.Position = UDim2.fromOffset(14, 0); lab.Size = UDim2.new(1, -44, 1, 0)
         local arrow = drawIcon(b, "right", { size = 11, color = WHITE, pos = UDim2.new(1, -14, .5, 0), thick = 2 })
         arrow.Visible = false
+        -- interaction FX: accent bar grows on hover, button squishes when pressed
+        local tabInd = create("Frame", { AnchorPoint = Vector2.new(0, .5), Position = UDim2.new(0, 3, .5, 0), Size = UDim2.fromOffset(3, 0), BorderSizePixel = 0, ZIndex = 3, Parent = b })
+        bind(tabInd, "BackgroundColor3", "Accent"); create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = tabInd })
+        local tabPress = create("UIScale", { Parent = b })
         if tab.Locked then
             drawIcon(b, "lock", { size = 13, color = Color3.fromRGB(206, 206, 214), pos = UDim2.new(1, -15, .5, 0), thick = 1.6 })
         end
 
-        local group = create("CanvasGroup", {
-            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false, Parent = content,
+        local group = create("Frame", {
+            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ClipsDescendants = true, Visible = false, Parent = content,
         })
         local page = create("ScrollingFrame", {
             Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0,
@@ -4966,6 +6703,61 @@ function Yqantg:CreateWindow(cfg)
             local c = create("Frame", { Size = UDim2.new(0.5, -4, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = cols })
             create("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = c })
             return c
+        end
+        -- scroll FX: near the top / bottom edge elements shrink away (and grow back when scrolled the other way);
+        -- a soft edge mask fades the page out at the edges that still have more content
+        do
+            local rowsFx, dirty = {}, true
+            local mask = create("UIGradient", { Rotation = 90, Parent = group })
+            local function collect()
+                rowsFx = {}
+                for inst, pop in pairs(ROWPOP) do
+                    if pop.Parent and inst.Parent and inst:IsDescendantOf(page) then rowsFx[#rowsFx + 1] = { inst = inst, pop = pop, fx = 1 } end
+                end
+                dirty = false
+            end
+            page.DescendantAdded:Connect(function() dirty = true end)
+            page.DescendantRemoving:Connect(function() dirty = true end)
+            local lastMask = ""
+            local function update()
+                if not group.Visible then return end
+                if dirty then collect() end
+                local H = page.AbsoluteSize.Y
+                if H <= 0 then return end
+                local sc = math.max(Window._scale or 1, 0.01)
+                local top, Z = page.AbsolutePosition.Y, 60 * sc
+                for _, r in ipairs(rowsFx) do
+                    local inst = r.inst
+                    if inst.Parent then
+                        local cy = inst.AbsolutePosition.Y + inst.AbsoluteSize.Y * 0.5 - top
+                        local t = math.clamp(math.min(cy, H - cy) / Z, 0, 1)
+                        local want = 0.74 + 0.26 * (1 - (1 - t) * (1 - t))
+                        if t >= 1 then want = 1 end
+                        if math.abs(want - r.fx) > 0.006 or (want == 1 and r.fx ~= 1) then
+                            r.fx = want
+                            r.pop.Scale = want
+                        end
+                    end
+                end
+                -- edge mask (only where there is more to scroll)
+                local y = page.CanvasPosition.Y
+                local maxY = math.max(page.AbsoluteCanvasSize.Y - H, 0)
+                local ft = math.clamp(y / (30 * sc), 0, 1)
+                local fb = math.clamp((maxY - y) / (30 * sc), 0, 1)
+                local key = string.format("%.2f|%.2f", ft, fb)
+                if key ~= lastMask then
+                    lastMask = key
+                    mask.Transparency = NumberSequence.new({
+                        NumberSequenceKeypoint.new(0, ft),
+                        NumberSequenceKeypoint.new(0.05, 0),
+                        NumberSequenceKeypoint.new(0.95, 0),
+                        NumberSequenceKeypoint.new(1, fb),
+                    })
+                end
+            end
+            page:GetPropertyChangedSignal("CanvasPosition"):Connect(update)
+            page:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(function() task.defer(update) end)
+            tab._fxUpdate = update
         end
         tab.Left, tab.Right = column(), column()
         tab.Full, tab.FullPad = full, fullPad
@@ -5028,67 +6820,102 @@ function Yqantg:CreateWindow(cfg)
         end)
 
         b.MouseEnter:Connect(function()
+            tween(tabInd, 0.25, { Size = UDim2.fromOffset(3, 16) }, Enum.EasingStyle.Back)
             if Window.ActiveTab ~= tab then
                 tween(b, 0.2, { BackgroundTransparency = 0.94 })
                 tween(lab, 0.2, { TextColor3 = resolve("Text"), Position = UDim2.fromOffset(18, 0) })
             end
         end)
         b.MouseLeave:Connect(function()
+            tween(tabInd, 0.2, { Size = UDim2.fromOffset(3, 0) })
             tween(b, 0.2, { BackgroundTransparency = 1 })
             if Window.ActiveTab ~= tab then tween(lab, 0.2, { TextColor3 = resolve("SubText"), Position = UDim2.fromOffset(14, 0) }) end
         end)
-        b.MouseButton1Down:Connect(function(x) ripple(b, x, scale, 0.88) end)
+        b.MouseButton1Down:Connect(function(x) tween(tabPress, 0.08, { Scale = 0.95 }); ripple(b, x, scale, 0.88) end)
+        b.MouseButton1Up:Connect(function() tween(tabPress, 0.3, { Scale = 1 }, Enum.EasingStyle.Back) end)
+        b.MouseLeave:Connect(function() tween(tabPress, 0.2, { Scale = 1 }) end)
 
         table.insert(Window.Tabs, tab)
         if not Window.ActiveTab and not tab.Locked then Window:SelectTab(tab) end
         return tab
     end
 
-    -- ready-made config tab
+    -- ready-made profile tab (typed .yqcfg profiles, backup, share codes)
     function Window:AddConfigTab(name)
         local tab = Window:AddTab(name or "Config")
-        local sec = tab:AddSection("Configs")
-        local nameBox = sec:AddInput({ Name = "Config name", Placeholder = "my-config", NoSave = true })
-        local list = sec:AddDropdown({ Name = "Saved configs", Options = Yqantg:ListConfigs(), NoSave = true })
-        sec:AddButton({ Name = "Save", Callback = function()
+        local sec = tab:AddSection("Profiles")
+        local nameBox = sec:AddInput({ Name = "Profile name", Placeholder = "my-profile", NoSave = true })
+        local info
+        local function refreshInfo(n)
+            local i = n and Yqantg:GetConfigInfo(n)
+            if not i then info:Set("No profile selected"); return end
+            if i.legacy then info:Set(n .. "  ·  v2 json (saving upgrades it to v3)"); return end
+            info:Set(("%s  ·  %s entries  ·  %s"):format(n, tostring(i.count or "?"), i.saved and os.date("%d/%m %H:%M", i.saved) or "?"))
+        end
+        local list = sec:AddDropdown({ Name = "Saved profiles", Options = Yqantg:ListConfigs(), NoSave = true,
+            Callback = function(v) if type(v) == "string" then refreshInfo(v) end end })
+        info = sec:AddLabel("No profile selected")
+        local function relist(select)
+            list:SetOptions(Yqantg:ListConfigs())
+            if select then list:Set(select, true); refreshInfo(select) end
+        end
+        sec:AddButton({ Name = "Save profile", Callback = function()
             local n = nameBox.Value ~= "" and nameBox.Value or list.Value
-            if n and Yqantg:SaveConfig(n) then
-                list:SetOptions(Yqantg:ListConfigs())
-                list:Set(n, true)
-                Yqantg:Notify({ Title = "Config saved", Content = tostring(n) .. (Compat.canFiles and "" or "  (this session only)"), Type = "Success" })
+            local saved = n and Yqantg:SaveConfig(n)
+            if saved then
+                relist(saved)
+                Yqantg:Notify({ Title = "Profile saved", Content = tostring(saved) .. (Compat.canFiles and "" or "  (this session only)"), Type = "Success" })
             else
-                Yqantg:Notify({ Title = "Save failed", Content = "Enter a name (executor must support writefile).", Type = "Error" })
+                Yqantg:Notify({ Title = "Save failed", Content = "Enter a profile name first.", Type = "Error" })
             end
         end })
-        sec:AddButton({ Name = "Load", Callback = function()
+        sec:AddButton({ Name = "Load profile", Callback = function()
             if list.Value and Yqantg:LoadConfig(list.Value) then
-                Yqantg:Notify({ Title = "Config loaded", Content = tostring(list.Value), Type = "Success" })
+                Yqantg:Notify({ Title = "Profile loaded", Content = tostring(list.Value), Type = "Success" })
             else
-                Yqantg:Notify({ Title = "Load failed", Content = "Pick a saved config first.", Type = "Warning" })
+                Yqantg:Notify({ Title = "Load failed", Content = "Pick a saved profile first.", Type = "Warning" })
             end
         end })
-        sec:AddButton({ Name = "Refresh list", Callback = function() list:SetOptions(Yqantg:ListConfigs()) end })
-        sec:AddButton({ Name = "Delete", Callback = function()
+        sec:AddButton({ Name = "Delete profile", Callback = function()
             if list.Value and Yqantg:DeleteConfig(list.Value) then
-                Yqantg:Notify({ Title = "Config deleted", Content = tostring(list.Value), Type = "Warning" })
-                list:Set(nil, true)
-                list:SetOptions(Yqantg:ListConfigs())
+                Yqantg:Notify({ Title = "Profile deleted", Content = tostring(list.Value), Type = "Warning" })
+                list:Set(nil, true); relist(nil); refreshInfo(nil)
             else
-                Yqantg:Notify({ Title = "Delete failed", Content = "Pick a saved config first.", Type = "Error" })
+                Yqantg:Notify({ Title = "Delete failed", Content = "Pick a saved profile first.", Type = "Error" })
             end
         end })
+        sec:AddButton({ Name = "Refresh list", Callback = function() relist(nil) end })
+
+        local share = tab:AddSection("Share")
+        share:AddButton({ Name = "Copy share code", Callback = function()
+            local code = Yqantg:ExportConfig()
+            if Compat.copy(code) then
+                Yqantg:Notify({ Title = "Share code copied", Content = #code .. " characters", Type = "Success" })
+            else
+                Yqantg:Notify({ Title = "Clipboard unavailable", Content = "This executor can't copy text.", Type = "Warning" })
+            end
+        end })
+        local codeBox = share:AddInput({ Name = "Paste code", Placeholder = "YQ3:...", NoSave = true })
+        share:AddButton({ Name = "Import share code", Callback = function()
+            if Yqantg:ImportConfig(codeBox.Value) then
+                Yqantg:Notify({ Title = "Imported", Content = "Settings applied from share code.", Type = "Success" })
+            else
+                Yqantg:Notify({ Title = "Import failed", Content = "Code is invalid or damaged.", Type = "Error" })
+            end
+        end })
+
         local auto = Yqantg:GetAutoLoad()
-        local autoLbl = sec:AddLabel(auto and ("Auto-load: " .. auto) or "Auto-load: off")
-        sec:AddButton({ Name = "Set as auto-load", Callback = function()
+        local autoLbl = share:AddLabel(auto and ("Auto-load: " .. auto) or "Auto-load: off")
+        share:AddButton({ Name = "Set as auto-load", Callback = function()
             local n = list.Value
             if n and Yqantg:SetAutoLoad(n) then
                 autoLbl:Set("Auto-load: " .. tostring(n))
                 Yqantg:Notify({ Title = "Auto-load", Content = tostring(n), Type = "Success" })
             else
-                Yqantg:Notify({ Title = "Auto-load failed", Content = "Pick a saved config first.", Type = "Warning" })
+                Yqantg:Notify({ Title = "Auto-load failed", Content = "Pick a saved profile first.", Type = "Warning" })
             end
         end })
-        sec:AddButton({ Name = "Clear auto-load", Callback = function()
+        share:AddButton({ Name = "Clear auto-load", Callback = function()
             Yqantg:SetAutoLoad(nil); autoLbl:Set("Auto-load: off")
         end })
         return tab
@@ -5141,8 +6968,615 @@ function Yqantg:CreateWindow(cfg)
         SEAL.build = false
     end
 
+    -- ===== BUILT-IN CONSOLE TAB (pinned at the bottom of the sidebar) ===================
+    -- real Roblox output (LogService.MessageOut + ScriptContext.Error traces), filters, search,
+    -- CLEAR / COPY / PAUSE, ERRORS view (duplicates merged) and a SMART FIX guide.
+    -- The guide is an offline rule-based assistant (no network, nothing is sent anywhere).
+    ;(function()   -- own function = own local-variable budget
+        local MAXN = tonumber(Yqantg.ConsoleMax) or 500
+        local tab = Window:AddTab({ Name = "Console", Pinned = true })
+        tab.Page.ScrollingEnabled = false
+        tab.Page.ScrollBarThickness = 0
+        local sec = tab:AddSection({ Side = "Full", NoHeader = true })
+        local root = create("Frame", { Size = UDim2.new(1, 0, 0, 260), BackgroundTransparency = 1, Parent = sec.Body })
+
+        local TAGC = { "#c8c8d0", "#6ec1ff", "#ffc04d", "#ff5a6a" }
+        local TAGN = { "LOG", "INFO", "WARN", "ERR" }
+        local KIND = {
+            [Enum.MessageType.MessageOutput] = 1, [Enum.MessageType.MessageInfo] = 2,
+            [Enum.MessageType.MessageWarning] = 3, [Enum.MessageType.MessageError] = 4,
+        }
+        local function hex(c) return ("#%02x%02x%02x"):format(math.floor(c.R * 255 + .5), math.floor(c.G * 255 + .5), math.floor(c.B * 255 + .5)) end
+        local function rt(s) return (tostring(s):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")) end
+        local function plainOf(s)
+            return (s:gsub("<[^>]+>", ""):gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&amp;", "&"))
+        end
+
+        local function mini(parent, label, order)
+            local b = create("TextButton", { BorderSizePixel = 0, AutoButtonColor = false, Text = "", LayoutOrder = order or 0, Parent = parent })
+            bind(b, "BackgroundColor3", "Element"); corner(b, 5)
+            local st = stroke(b, "Stroke", 1, 0.35)
+            local l = text(b, label, 10, "Text", Enum.Font.GothamBold)
+            l.Size = UDim2.fromScale(1, 1); l.TextXAlignment = Enum.TextXAlignment.Center
+            b.MouseEnter:Connect(function() tween(st, 0.15, { Color = resolve("Accent"), Transparency = 0 }) end)
+            b.MouseLeave:Connect(function() tween(st, 0.2, { Color = resolve("Stroke"), Transparency = 0.35 }) end)
+            b.MouseButton1Down:Connect(function(x) ripple(b, x, scale, 0.8) end)
+            return b, l
+        end
+        local function lit(b, l, on)
+            tween(b, 0.15, { BackgroundColor3 = on and resolve("Stroke") or resolve("Element") })
+            tween(l, 0.15, { TextColor3 = on and resolve("Accent") or resolve("Text") })
+        end
+
+        ---------------------------------------------------------------- toolbar
+        local bar = create("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, Parent = root })
+        create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder, Parent = bar })
+        local function tbtn(label, i)
+            local b, l = mini(bar, label, i)
+            b.Size = UDim2.new(0.2, -3.2, 1, 0)
+            return b, l
+        end
+        local bClear = tbtn("CLEAR", 1)
+        local bCopy = tbtn("COPY", 2)
+        local bPause, lPause = tbtn("PAUSE", 3)
+        local bErr, lErr = tbtn("ERRORS", 4)
+        local bFix = tbtn("SMART FIX", 5)
+
+        ---------------------------------------------------------------- filters + search
+        local frow = create("Frame", { Position = UDim2.fromOffset(0, 30), Size = UDim2.new(1, 0, 0, 24), BackgroundTransparency = 1, Parent = root })
+        local chipHolder = create("Frame", { Size = UDim2.new(0, 236, 1, 0), BackgroundTransparency = 1, Parent = frow })
+        create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder, Parent = chipHolder })
+        local FILTERS = { "ALL", "LOG", "WARN", "ERR" }
+        local filter, chips = "ALL", {}
+        local needRebuild, statsDirty = true, true
+        for i, f in ipairs(FILTERS) do
+            local b, l = mini(chipHolder, f, i)
+            b.Size = UDim2.fromOffset(56, 24)
+            chips[f] = { b = b, l = l }
+            b.MouseButton1Click:Connect(function()
+                Yqantg:_sfx("Click"); filter = f; needRebuild = true; statsDirty = true
+            end)
+        end
+        local search = create("TextBox", {
+            Position = UDim2.fromOffset(242, 0), Size = UDim2.new(1, -242, 1, 0), BorderSizePixel = 0, Text = "",
+            PlaceholderText = "Search console...", TextSize = 11, Font = Enum.Font.Gotham, ClearTextOnFocus = false,
+            TextXAlignment = Enum.TextXAlignment.Left, Parent = frow,
+        })
+        bind(search, "BackgroundColor3", "Element"); bind(search, "TextColor3", "Text"); bind(search, "PlaceholderColor3", "SubText")
+        corner(search, 5); stroke(search, "Stroke", 1, 0.5)
+        create("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = search })
+        search:GetPropertyChangedSignal("Text"):Connect(function() needRebuild = true end)
+
+        ---------------------------------------------------------------- log list
+        local listFrame = create("Frame", { Position = UDim2.fromOffset(0, 60), Size = UDim2.new(1, 0, 0, 160), BorderSizePixel = 0, ClipsDescendants = true, Parent = root })
+        bind(listFrame, "BackgroundColor3", "Panel"); corner(listFrame, 6); stroke(listFrame, "Stroke", 1, 0.45)
+        local list = create("ScrollingFrame", {
+            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
+            AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), Parent = listFrame,
+        })
+        bind(list, "ScrollBarImageColor3", "Accent")
+        create("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 6), Parent = list })
+        create("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder, Parent = list })
+        local emptyLbl = text(listFrame, "Console is empty - waiting for output...", 11, "SubText", Enum.Font.Gotham)
+        emptyLbl.Size = UDim2.fromScale(1, 1); emptyLbl.TextXAlignment = Enum.TextXAlignment.Center
+
+        ---------------------------------------------------------------- smart fix panel
+        local detail = create("Frame", { Size = UDim2.new(1, 0, 0, 120), BorderSizePixel = 0, Visible = false, ClipsDescendants = true, Parent = root })
+        bind(detail, "BackgroundColor3", "Side"); corner(detail, 6); stroke(detail, "Accent", 1, 0.3)
+        local dTitle = text(detail, "SMART FIX  ·  offline analysis", 10, "Accent", Enum.Font.GothamBold)
+        dTitle.Position = UDim2.fromOffset(10, 0); dTitle.Size = UDim2.new(1, -120, 0, 24)
+        local dClose = mini(detail, "X", 0); dClose.AnchorPoint = Vector2.new(1, 0); dClose.Position = UDim2.new(1, -4, 0, 3); dClose.Size = UDim2.fromOffset(24, 18)
+        local dCopy = mini(detail, "COPY FIX", 0); dCopy.AnchorPoint = Vector2.new(1, 0); dCopy.Position = UDim2.new(1, -32, 0, 3); dCopy.Size = UDim2.fromOffset(64, 18)
+        local dBody = create("ScrollingFrame", {
+            Position = UDim2.fromOffset(0, 24), Size = UDim2.new(1, 0, 1, -24), BackgroundTransparency = 1, BorderSizePixel = 0,
+            ScrollBarThickness = 3, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), Parent = detail,
+        })
+        bind(dBody, "ScrollBarImageColor3", "Accent")
+        create("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 12), PaddingBottom = UDim.new(0, 8), Parent = dBody })
+        local dText = create("TextLabel", {
+            BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, RichText = true,
+            TextWrapped = true, TextSize = 11, Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
+            TextYAlignment = Enum.TextYAlignment.Top, Text = "", Parent = dBody,
+        })
+        bind(dText, "TextColor3", "Text")
+
+        ---------------------------------------------------------------- layout (fills the tab)
+        local H, detailOpen = 260, false
+        local function relayout()
+            local dH = detailOpen and math.floor(H * 0.52) or 0
+            listFrame.Size = UDim2.new(1, 0, 0, math.max(H - 60 - (detailOpen and (dH + 6) or 0), 60))
+            detail.Visible = detailOpen
+            detail.Position = UDim2.new(0, 0, 0, H - dH)
+            detail.Size = UDim2.new(1, 0, 0, dH)
+            root.Size = UDim2.new(1, 0, 0, H)
+        end
+        local function fit()
+            local h = tab.Page.AbsoluteWindowSize.Y / math.max(scale.Scale, 0.01) - 22
+            if h > 100 then H = math.max(h, 230); relayout() end
+        end
+        tab.Page:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(fit)
+        task.defer(fit); relayout()
+
+        ---------------------------------------------------------------- smart fix rules
+        local EXEC = {}
+        for n in ([[writefile readfile isfile listfiles delfile makefolder isfolder getcustomasset getsynasset setclipboard toclipboard
+            getgenv getrenv getrawmetatable setreadonly hookfunction hookmetamethod newcclosure checkcaller fireclickdetector
+            firetouchinterest fireproximityprompt firesignal getconnections request http_request syn queue_on_teleport loadstring
+            gethui cloneref getnilinstances decompile identifyexecutor getthreadidentity setthreadidentity Drawing mousemoverel keypress isrbxactive]]):gmatch("%S+") do
+            EXEC[n] = true
+        end
+        local CHAR = { Humanoid = true, Character = true, HumanoidRootPart = true, PlayerGui = true, Backpack = true, Head = true, Torso = true }
+
+        local RULES = {
+            { p = "attempt to index nil with '([^']+)'", title = "A variable is nil (attempt to index nil)", fn = function(c)
+                local steps = {
+                    "Find the line shown in \"Where\" and look at the variable right BEFORE the dot - that is the nil one.",
+                    "Print it just above the line:  print(thatVariable)  to confirm it is nil.",
+                    "If it is an Instance that loads later, use :WaitForChild(\"Name\", 5) instead of dot access.",
+                    "Guard the use:  if thatVariable then ... end",
+                }
+                if CHAR[c[1]] then steps[#steps + 1] = "'" .. c[1] .. "' usually means the character has not spawned yet - wait for it (see example)." end
+                return ("Your script tried to read '%s' from something that is nil, so the object in front of the dot does not exist (yet)."):format(c[1]), steps,
+                    "local char = player.Character or player.CharacterAdded:Wait()\nlocal hum = char:WaitForChild(\"Humanoid\", 5)\nif hum then\n    hum.WalkSpeed = 16\nend"
+            end },
+            { p = "attempt to index (%a+) with '?([^']*)'?", title = "Indexing the wrong type", fn = function(c)
+                return ("A value of type '%s' was used like a table/Instance (indexed with '%s')."):format(c[1], c[2]), {
+                    "Print typeof(value) before the failing line.",
+                    "A function was probably used without calling it - add () : getThing().Name instead of getThing.Name.",
+                    "Check that a variable was not overwritten by a number/string with the same name.",
+                }, "print(typeof(value))   --> should be 'table' or 'Instance'"
+            end },
+            { p = "attempt to call a nil value %((%a+) '([^']+)'%)", title = "Calling a function that does not exist", fn = function(c)
+                if EXEC[c[2]] then
+                    return ("'%s' is an executor function and your executor does not provide it."):format(c[2]), {
+                        "Check that your executor supports it (UNC level / identifyexecutor()).",
+                        "Always guard optional executor functions:  if " .. c[2] .. " then ... end",
+                        "Provide a fallback so the script still works without it.",
+                    }, "local copy = setclipboard or toclipboard\nif copy then copy(\"text\") end"
+                end
+                return ("The %s '%s' is nil, so there is nothing to call."):format(c[1], c[2]), {
+                    "Check spelling and capital letters of '" .. c[2] .. "' - Lua is case-sensitive.",
+                    "Make sure it is defined BEFORE the line that calls it (local functions must be above).",
+                    "If it comes from a ModuleScript, check that the module returns it and you required the right one.",
+                    "Method calls need a colon:  obj:Method()  not  obj.Method()",
+                }, "local function " .. c[2] .. "()\n    -- ...\nend\n" .. c[2] .. "()"
+            end },
+            { p = "attempt to call a nil value", title = "Calling a nil value", fn = function()
+                return "Something that should be a function is nil.", {
+                    "Look at the line in \"Where\" - the thing followed by ( ) is nil.",
+                    "Print it first: print(thatThing). Check spelling and that it is defined above.",
+                    "Optional executor/library functions must be checked with  if fn then ... end",
+                }, "if typeof(callback) == \"function\" then callback() end"
+            end },
+            { p = "attempt to perform arithmetic", title = "Math on a non-number", fn = function()
+                return "A calculation used nil, a string or a table instead of a number.", {
+                    "Print every value in the expression with typeof().",
+                    "Convert text with tonumber(x) and give it a default: tonumber(x) or 0.",
+                    "A nil usually means a missing field/attribute - check where it is set.",
+                }, "local n = tonumber(input) or 0\nlocal total = n + 5"
+            end },
+            { p = "attempt to compare", title = "Comparing incompatible values", fn = function()
+                return "A comparison (<, >, <=, >=) mixed different types, e.g. nil with a number.", {
+                    "Print both sides with typeof().",
+                    "Default the nil side: (value or 0) > 5",
+                    "Convert strings with tonumber() before comparing.",
+                }, "if (tonumber(value) or 0) > 5 then ... end"
+            end },
+            { p = "attempt to concatenate", title = "Joining text with a non-text value", fn = function()
+                return "The .. operator got nil, a table or a boolean.", {
+                    "Wrap values with tostring(): \"HP: \" .. tostring(hp)",
+                    "Or use string.format(\"HP: %d\", hp).",
+                    "Find which value is nil with print().",
+                }, "print(\"HP: \" .. tostring(hp))"
+            end },
+            { p = "([%w_]+) is not a valid member of ([%w_%.]+)", title = "Instance does not exist", fn = function(c)
+                return ("'%s' was not found inside '%s'. It has a different name, does not exist yet, or lives somewhere else."):format(c[1], c[2]), {
+                    "Check the exact name and capitals of '" .. c[1] .. "' (print(parent:GetChildren()) shows what is really there).",
+                    "If it is created later (character, GUI, streamed parts) use :WaitForChild(\"" .. c[1] .. "\", 5).",
+                    "Use :FindFirstChild(\"" .. c[1] .. "\") when it may be missing and handle nil.",
+                    "The game may have been updated and renamed/moved it.",
+                }, "local obj = parent:FindFirstChild(\"" .. c[1] .. "\") or parent:WaitForChild(\"" .. c[1] .. "\", 5)\nif obj then\n    -- use obj\nend"
+            end },
+            { p = "[Ii]nfinite yield possible on '([^']+)'", title = "WaitForChild never finishes", fn = function(c)
+                return ("Your script is waiting forever for '%s'. It never appears under that parent/name."):format(c[1]), {
+                    "Verify the path and spelling - this is the usual cause.",
+                    "Add a timeout so the script continues:  :WaitForChild(\"Name\", 5)",
+                    "Check the object is not created only on the server or after an event that has not happened.",
+                }, "local x = parent:WaitForChild(\"Name\", 5)\nif not x then warn(\"Name never loaded\") return end"
+            end },
+            { p = "HTTP (%d%d%d)", title = "HTTP request failed", fn = function(c)
+                local code = tonumber(c[1]) or 0
+                local why = ({ [400] = "bad request (wrong parameters/body)", [401] = "not authorized (missing/invalid key)", [403] = "forbidden (blocked, key lacks permission, or the site refuses Roblox)",
+                    [404] = "URL not found (dead link or typo)", [429] = "rate limited (too many requests)", [500] = "the server crashed", [502] = "bad gateway", [503] = "service unavailable", })[code] or "server returned an error"
+                return ("The web request returned HTTP %d: %s."):format(code, why), {
+                    "Open the URL in a browser to see if it still works.",
+                    "Wrap requests in pcall and retry with a delay (task.wait) for 429/5xx.",
+                    "Cache results instead of requesting every frame.",
+                }, "local ok, res = pcall(function() return game:HttpGet(url) end)\nif not ok then warn(res) end"
+            end },
+            { p = "[Hh]ttp requests are not enabled", title = "HttpService is disabled", fn = function()
+                return "HttpService requests are turned off in this game/context.", {
+                    "In Studio: Game Settings > Security > Allow HTTP Requests.",
+                    "In an executor use game:HttpGet / request instead of HttpService:GetAsync.",
+                }, "local body = (request and request({Url = url}).Body) or game:HttpGet(url)"
+            end },
+            { p = "[Ss]tack [Oo]verflow", title = "Stack overflow (endless recursion)", fn = function()
+                return "A function keeps calling itself (or a loop of functions) without ever stopping.", {
+                    "Find the function in the trace that repeats.",
+                    "Add a stop condition (return) at the top of the recursive function.",
+                    "Make sure an event handler is not firing the same event it listens to.",
+                }, "local function walk(n)\n    if n <= 0 then return end   -- stop condition\n    walk(n - 1)\nend"
+            end },
+            { p = "exhausted allowed execution time", title = "Script ran too long", fn = function()
+                return "A loop ran without yielding, so Roblox stopped the script.", {
+                    "Add task.wait() inside while/for loops that can run long.",
+                    "Split heavy work into chunks and yield between them.",
+                }, "while running do\n    -- work\n    task.wait()\nend"
+            end },
+            { p = "[Uu]nexpected symbol near '([^']*)'", title = "Syntax error", fn = function(c)
+                return ("The code has a typo near '%s' that Lua cannot read."):format(c[1]), {
+                    "Look at the line shown and the line just above it.",
+                    "Check for a missing ) ] } , or =, or a stray character.",
+                    "Make sure every 'then/do/function' has a matching 'end'.",
+                }, "if a == b then   -- 'then' required\n    print(\"ok\")\nend"
+            end },
+            { p = "[Ee]xpected '([^']+)'", title = "Syntax error (missing token)", fn = function(c)
+                return ("Lua expected '%s' but found something else."):format(c[1]), {
+                    "A block was not closed (end / ) / }) or a keyword is missing.",
+                    "Count your 'function/if/for/while' against your 'end'.",
+                    "A formatter/indent view makes the missing 'end' obvious.",
+                }, "for i = 1, 3 do\n    print(i)\nend"
+            end },
+            { p = "[Rr]equested module experienced an error", title = "ModuleScript failed to load", fn = function()
+                return "A ModuleScript you require() threw an error while loading.", {
+                    "Look at the error printed just ABOVE/BELOW this one - that is the real cause inside the module.",
+                    "Make sure the module returns exactly one value at the end.",
+                }, "local M = {}\nfunction M.hello() print(\"hi\") end\nreturn M"
+            end },
+            { p = "[Ff]ailed to load sound", title = "Asset failed to load", fn = function()
+                return "A sound/asset id is invalid, private, deleted or not allowed for this game.", {
+                    "Test the id in the Toolbox/browser.",
+                    "Use assets that are public or owned by the game owner.",
+                    "Swap in another id as a fallback.",
+                }, "sound.SoundId = \"rbxassetid://1234567890\""
+            end },
+            { p = "[Ii]nvalid argument #(%d+)", title = "Wrong argument passed to a function", fn = function(c)
+                return ("Argument #%s has the wrong type or value."):format(c[1]), {
+                    "Look up the function and check what argument " .. c[1] .. " should be.",
+                    "Print typeof() of the value you pass.",
+                    "Don't pass nil - provide a default.",
+                }, "print(typeof(arg" .. c[1] .. "))"
+            end },
+            { p = "[Aa]rgument (%d+) missing or nil", title = "Missing argument", fn = function(c)
+                return ("Argument %s was nil or not passed at all."):format(c[1]), {
+                    "Pass a real value for that argument.",
+                    "Check the variable you pass is not nil (print it).",
+                }, "fn(value or defaultValue)"
+            end },
+            { p = "[Uu]nable to cast", title = "Value has the wrong type", fn = function()
+                return "A property/argument received a value of an incompatible type.", {
+                    "Check the property's expected type (Color3 vs BrickColor, number vs string...).",
+                    "Convert before assigning: tonumber(), tostring(), Color3.fromRGB().",
+                }, "part.Color = Color3.fromRGB(255, 0, 0)"
+            end },
+            { p = "yield across a C%-call boundary", title = "Yield inside a protected call", fn = function()
+                return "task.wait()/WaitForChild was called somewhere Roblox cannot pause (like inside a metamethod or table.sort).", {
+                    "Move the waiting code out of that callback.",
+                    "Use task.spawn(function() ... end) to run waiting code separately.",
+                }, "task.spawn(function()\n    task.wait(1)\nend)"
+            end },
+            { p = "[Tt]able index is nil", title = "Table key is nil", fn = function()
+                return "You used nil as a key in a table (t[nil] = ...).", {
+                    "Print the key before the assignment.",
+                    "Check the variable used as key is set.",
+                }, "if key ~= nil then t[key] = value end"
+            end },
+            { p = "lacking capability", title = "Not allowed in this security context", fn = function()
+                return "That API is restricted for the current identity/context.", {
+                    "Use the executor-provided equivalent if one exists.",
+                    "Wrap the call in pcall so the script keeps running.",
+                }, "local ok, err = pcall(function() ... end)\nif not ok then warn(err) end"
+            end },
+            { p = "[Mm]aximum event re%-entrancy", title = "Event firing itself", fn = function()
+                return "An event handler triggered the same event again and again.", {
+                    "Disconnect or debounce the handler.",
+                    "Do not change the property you are listening to inside its own Changed event.",
+                }, "local busy = false\nevent:Connect(function()\n    if busy then return end\n    busy = true\n    -- work\n    busy = false\nend)"
+            end },
+        }
+
+        local function explain(e)
+            local msg = e.msg
+            local where
+            local a, ln = msg:match("([%w_%.%-%[%]]+):(%d+):")
+            if a then where = ("%s - line %s"):format(a, ln)
+            else
+                local l2 = msg:match("%[string \".-\"%]:(%d+):")
+                if l2 then where = "your executed script - line " .. l2 end
+            end
+            if not where and e.trace then
+                local tl = e.trace:match("Script '([^']+)', Line (%d+)")
+                if tl then where = tl end
+            end
+            local title, cause, steps, example
+            for _, r in ipairs(RULES) do
+                local c = { msg:match(r.p) }
+                if #c == 0 then c = { msg:lower():match(r.p) } end
+                if #c > 0 then
+                    local ok, cs, st, ex = pcall(r.fn, c)
+                    if ok then title, cause, steps, example = r.title, cs, st, ex; break end
+                end
+            end
+            local acc = hex(resolve("Accent"))
+            local out = {}
+            if not title then
+                if e.kind <= 2 then
+                    title = "Normal output - nothing to fix"
+                    cause = "This is a regular print/info line, not an error."
+                    steps = { "If you expected an error, use the ERR filter or the ERRORS view.", "Use the search box to find a specific line." }
+                else
+                    title = (e.kind == 3) and "Warning" or "Unrecognised error"
+                    cause = "I don't have a specific rule for this message, so here is a general approach."
+                    steps = {
+                        "Read the message from the start: the 'path:line:' prefix tells you where it happened.",
+                        "Open that script at that line and print() every variable used on it.",
+                        "Search the exact message text (without numbers/names) online for known causes.",
+                        "Wrap the risky part in pcall to see the error without stopping the script.",
+                    }
+                    example = "local ok, err = pcall(function()\n    -- the failing code\nend)\nif not ok then warn(err) end"
+                end
+            end
+            out[#out + 1] = ('<font color="%s"><b>%s</b></font>'):format(acc, rt(title))
+            if where then out[#out + 1] = '<b>Where</b>  ' .. rt(where) end
+            out[#out + 1] = '<b>What happened</b>\n' .. rt(cause)
+            local sl = {}
+            for i, s in ipairs(steps) do sl[#sl + 1] = ("%d. %s"):format(i, rt(s)) end
+            out[#out + 1] = '<b>How to fix</b>\n' .. table.concat(sl, "\n")
+            if example then out[#out + 1] = '<b>Example</b>\n<font color="#9fd3ff">' .. rt(example) .. '</font>' end
+            local raw = e.msg
+            if e.trace and e.trace ~= "" then raw = raw .. "\n" .. e.trace end
+            if #raw > 700 then raw = raw:sub(1, 700) .. " ..." end
+            out[#out + 1] = '<font color="#7d7d8a"><b>Original</b>\n' .. rt(raw) .. '</font>'
+            local rich = table.concat(out, "\n\n")
+            return rich, plainOf(rich)
+        end
+
+        ---------------------------------------------------------------- data + rows
+        local entries, pending, rows = {}, {}, {}
+        local paused, uniqueMode, selected, selRow, lastError, unread = false, false, nil, nil, nil, 0
+        local fixPlain = ""
+        local order = 0
+
+        local function passes(e)
+            if filter == "LOG" and e.kind > 2 then return false end
+            if filter == "WARN" and e.kind ~= 3 then return false end
+            if filter == "ERR" and e.kind ~= 4 then return false end
+            local q = search.Text
+            if q ~= "" and not e.msg:lower():find(q:lower(), 1, true) then return false end
+            return true
+        end
+
+        local function rowText(e)
+            local m = e.msg
+            if #m > 360 then m = m:sub(1, 360) .. " ..." end
+            local s = ('<font color="#7d7d8a">%s</font> <font color="%s"><b>%s</b></font> %s'):format(e.time, TAGC[e.kind], TAGN[e.kind], rt(m))
+            if e.count and e.count > 1 then s = s .. ('  <font color="#ffd166"><b>x%d</b></font>'):format(e.count) end
+            return s
+        end
+
+        local function showDetail(e)
+            selected = e
+            local rich, plain = explain(e)
+            fixPlain = plain
+            dText.Text = rich
+            dBody.CanvasPosition = Vector2.new(0, 0)
+            detailOpen = true
+            relayout()
+        end
+
+        local function addRow(e)
+            order = order + 1
+            local b = create("TextButton", {
+                Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
+                BorderSizePixel = 0, AutoButtonColor = false, Text = "", LayoutOrder = order, Parent = list,
+            })
+            bind(b, "BackgroundColor3", "Accent")
+            corner(b, 3)
+            create("UIPadding", { PaddingTop = UDim.new(0, 2), PaddingBottom = UDim.new(0, 2), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4), Parent = b })
+            local l = create("TextLabel", {
+                BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, RichText = true,
+                TextWrapped = true, TextSize = 11, Font = Enum.Font.Code, TextXAlignment = Enum.TextXAlignment.Left,
+                TextYAlignment = Enum.TextYAlignment.Top, Text = rowText(e), Parent = b,
+            })
+            bind(l, "TextColor3", "Text")
+            b.MouseButton1Click:Connect(function()
+                if selRow and selRow.Parent then selRow.BackgroundTransparency = 1 end
+                selRow = b; b.BackgroundTransparency = 0.85
+                selected = e
+                if e.kind >= 3 or detailOpen then showDetail(e) end
+            end)
+            rows[#rows + 1] = b
+            if #rows > 150 then
+                local old = table.remove(rows, 1)
+                if old == selRow then selRow = nil end
+                old:Destroy()
+            end
+        end
+
+        local function toBottom() task.defer(function() list.CanvasPosition = Vector2.new(0, 1e7) end) end
+
+        local function rebuild()
+            for _, r in ipairs(rows) do r:Destroy() end
+            rows, selRow = {}, nil
+            pending = {}
+            local show = {}
+            if uniqueMode then
+                local groups, ord = {}, {}
+                for _, e in ipairs(entries) do
+                    if e.kind == 4 and passes(e) then
+                        local key = e.msg:gsub("%d+", "#")
+                        local g = groups[key]
+                        if not g then
+                            g = { kind = 4, msg = e.msg, trace = e.trace, time = e.time, count = 0 }
+                            groups[key] = g; ord[#ord + 1] = g
+                        end
+                        g.count = g.count + 1; g.time = e.time
+                        if e.trace and not g.trace then g.trace = e.trace end
+                    end
+                end
+                for i = math.max(1, #ord - 149), #ord do show[#show + 1] = ord[i] end
+            else
+                for i = #entries, 1, -1 do
+                    if passes(entries[i]) then
+                        show[#show + 1] = entries[i]
+                        if #show >= 150 then break end
+                    end
+                end
+                for i = 1, math.floor(#show / 2) do show[i], show[#show - i + 1] = show[#show - i + 1], show[i] end
+            end
+            for _, e in ipairs(show) do addRow(e) end
+            emptyLbl.Visible = #show == 0
+            emptyLbl.Text = (#entries == 0) and "Console is empty - waiting for output..." or "Nothing matches this filter."
+            toBottom()
+        end
+
+        local function updateStats()
+            local c = { 0, 0, 0, 0 }
+            for _, e in ipairs(entries) do c[e.kind] = c[e.kind] + 1 end
+            chips.ALL.l.Text = "ALL " .. #entries
+            chips.LOG.l.Text = "LOG " .. (c[1] + c[2])
+            chips.WARN.l.Text = "WARN " .. c[3]
+            chips.ERR.l.Text = "ERR " .. c[4]
+            lErr.Text = c[4] > 0 and ("ERRORS (" .. c[4] .. ")") or "ERRORS"
+            for _, f in ipairs(FILTERS) do lit(chips[f].b, chips[f].l, filter == f) end
+            statsDirty = false
+        end
+
+        -- tab badge: unread error count
+        local badge = create("TextLabel", {
+            AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -10, .5, 0), Size = UDim2.fromOffset(22, 16),
+            BackgroundColor3 = Color3.fromRGB(255, 70, 90), BorderSizePixel = 0, Text = "0", TextSize = 10,
+            Font = Enum.Font.GothamBold, TextColor3 = WHITE, Visible = false, ZIndex = 5, Parent = tab.Button,
+        })
+        corner(badge, 8)
+        local function updateBadge()
+            badge.Visible = unread > 0
+            badge.Text = unread > 99 and "99+" or tostring(unread)
+        end
+
+        local function push(msg, mtype, ts)
+            if paused then return end
+            local e = { kind = KIND[mtype] or 1, msg = tostring(msg), time = os.date("%H:%M:%S", ts or os.time()) }
+            entries[#entries + 1] = e
+            if #entries > MAXN then table.remove(entries, 1) end
+            pending[#pending + 1] = e
+            if #pending > 60 then needRebuild = true; pending = {} end
+            statsDirty = true
+            if e.kind == 4 then
+                lastError = e
+                if Window.ActiveTab ~= tab then unread = unread + 1; updateBadge() end
+                if uniqueMode then needRebuild = true end
+            end
+        end
+
+        pcall(function()
+            local hist = LogService:GetLogHistory()
+            for i = math.max(1, #hist - 200), #hist do push(hist[i].message, hist[i].messageType, hist[i].timestamp) end
+        end)
+        pcall(function() connect(LogService.MessageOut, function(m, t) push(m, t) end) end)
+        pcall(function()
+            connect(ScriptContext.Error, function(m, trace)
+                for i = #entries, math.max(1, #entries - 6), -1 do
+                    local e = entries[i]
+                    if e.kind == 4 and not e.trace and e.msg:find(tostring(m):sub(1, 50), 1, true) then
+                        e.trace = tostring(trace); return
+                    end
+                end
+            end)
+        end)
+
+        -- flush loop (only while the Console tab is on screen)
+        local function active() return Window.Visible and not Window.Minimized and Window.ActiveTab == tab end
+        animate(root, function()
+            if unread > 0 then unread = 0; updateBadge() end
+            if needRebuild then
+                needRebuild = false; statsDirty = true; rebuild()
+            elseif #pending > 0 then
+                local atBottom = list.CanvasPosition.Y + list.AbsoluteWindowSize.Y >= list.AbsoluteCanvasSize.Y - 30
+                local n = math.min(#pending, 25)
+                for i = 1, n do
+                    local e = pending[i]
+                    if not uniqueMode and passes(e) then addRow(e); emptyLbl.Visible = false end
+                end
+                for _ = 1, n do table.remove(pending, 1) end
+                if atBottom then toBottom() end
+            end
+            if statsDirty then updateStats() end
+        end, active)
+
+        ---------------------------------------------------------------- buttons
+        local function doClear()
+            entries, pending, lastError, selected = {}, {}, nil, nil
+            detailOpen = false; relayout()
+            needRebuild = true; statsDirty = true
+        end
+        bClear.MouseButton1Click:Connect(function() Yqantg:_sfx("Click"); doClear() end)
+        bCopy.MouseButton1Click:Connect(function()
+            Yqantg:_sfx("Click")
+            local lines = {}
+            for i = math.max(1, #entries - 300), #entries do
+                local e = entries[i]
+                if passes(e) then lines[#lines + 1] = ("[%s] [%s] %s"):format(e.time, TAGN[e.kind], e.msg) end
+            end
+            if #lines == 0 then Yqantg:Notify({ Title = "Console", Content = "Nothing to copy.", Type = "Info" }); return end
+            if Compat.copy(table.concat(lines, "\n")) then
+                Yqantg:Notify({ Title = "Console copied", Content = #lines .. " lines", Type = "Success" })
+            else
+                Yqantg:Notify({ Title = "Clipboard unavailable", Content = "This executor can't copy text.", Type = "Warning" })
+            end
+        end)
+        bPause.MouseButton1Click:Connect(function()
+            Yqantg:_sfx("Click")
+            paused = not paused
+            lPause.Text = paused and "RESUME" or "PAUSE"
+            lit(bPause, lPause, paused)
+        end)
+        bErr.MouseButton1Click:Connect(function()
+            Yqantg:_sfx("Click")
+            uniqueMode = not uniqueMode
+            lit(bErr, lErr, uniqueMode)
+            if uniqueMode then filter = "ALL" end
+            needRebuild = true; statsDirty = true
+        end)
+        bFix.MouseButton1Click:Connect(function()
+            Yqantg:_sfx("Click")
+            local target = selected or lastError
+            if not target then
+                fixPlain = "No errors captured - the console is clean."
+                dText.Text = '<font color="' .. hex(resolve("Accent")) .. '"><b>All clear</b></font>\n\nNo errors have been captured yet. When something fails, tap the red line (or press SMART FIX) and I will explain the cause and how to fix it.'
+                detailOpen = true; relayout()
+                return
+            end
+            showDetail(target)
+        end)
+        dClose.MouseButton1Click:Connect(function() Yqantg:_sfx("Click"); detailOpen = false; relayout() end)
+        dCopy.MouseButton1Click:Connect(function()
+            Yqantg:_sfx("Click")
+            if fixPlain ~= "" and Compat.copy(fixPlain) then
+                Yqantg:Notify({ Title = "Fix copied", Content = "Guide copied to clipboard.", Type = "Success" })
+            end
+        end)
+
+        Window.Console = {
+            Clear = doClear,
+            Push = function(msg, kind) push(msg, ({ Enum.MessageType.MessageOutput, Enum.MessageType.MessageInfo, Enum.MessageType.MessageWarning, Enum.MessageType.MessageError })[kind or 1]) end,
+        }
+        updateStats()
+    end)()
+
     -- entrance: same 3D choreography as re-opening the window
     Window.Root = Root
+    Window:_glass()
     intro()
 
     return Window
