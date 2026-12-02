@@ -226,7 +226,8 @@ local Yqantg = {
     AnimeIcons   = true,     -- random anime-girl images for notify icons / orb (needs writefile + getcustomasset)
     Icons        = {},       -- Icons.Notify / Icons.Orb = id | url | {list} | false (off) ; nil = random anime
     ImageFolder  = "YqantgUI/img",
-    SoundIds     = { Click = "rbxassetid://6895079853" },  -- swap for your own ids
+    SoundIds     = { Click = "rbxassetid://6895079853",   -- every click / interaction in the UI
+                     Tab   = "rbxassetid://6895079853" },  -- tab switch (own id optional; default = Click id, higher pitch)
     IntroSounds  = {                                       -- Black Flash intro (swap for your own ids; set a key to false to mute it)
         Crack   = "rbxasset://sounds/swordslash.wav",           -- lightning cracking (strikes + ambient)
         Impact  = "rbxasset://sounds/impact_explosion_03.mp3",  -- the big boom when the title slams in / final strike
@@ -522,7 +523,8 @@ function Yqantg:_sfx(kind)
     if not self.SoundEnabled or not self._gui then return end
     local id = self.SoundIds[kind] or self.SoundIds.Click
     if not id then return end
-    local speed = ({ Click = 1, Toggle = 1.25, Open = 0.85, Close = 0.7, Notify = 1.5 })[kind] or 1
+    self._sfxN = (self._sfxN or 0) + 1   -- counts every cue (the global click hook uses it to avoid double sounds)
+    local speed = ({ Click = 1, Toggle = 1.25, Open = 0.85, Close = 0.7, Notify = 1.5, Tab = 1.4 })[kind] or 1
     local snd = create("Sound", { SoundId = id, Volume = 0.25 * (self.SoundVolume or 1), PlaybackSpeed = speed, Parent = self._gui })
     pcall(function() snd:Play() end)
     task.delay(2.5, function() snd:Destroy() end)
@@ -1973,6 +1975,25 @@ function Yqantg:_ensureGui()
     Compat.mountGui(g)
 
     self._gui = g
+    -- global click sound: every button / textbox in the UI clicks, even ones with no explicit _sfx call.
+    -- Deferred so a specific cue (Toggle, Tab, Close...) played by the element itself wins and nothing doubles.
+    do
+        local function hookSfx(d)
+            if d:IsA("GuiButton") then
+                d.MouseButton1Click:Connect(function()
+                    if d:GetAttribute("NoSfx") then return end
+                    local n = self._sfxN or 0
+                    task.defer(function()
+                        if (self._sfxN or 0) == n then self:_sfx("Click") end
+                    end)
+                end)
+            elseif d:IsA("TextBox") then
+                d.Focused:Connect(function() self:_sfx("Click") end)
+            end
+        end
+        g.DescendantAdded:Connect(function(d) pcall(hookSfx, d) end)
+        for _, d in ipairs(g:GetDescendants()) do pcall(hookSfx, d) end
+    end
     self:_startAnimator()
     FX.autoAttach(g)
     FX.phys.calibrate(g)
@@ -3153,6 +3174,7 @@ function Yqantg:Unload()
     if self._gui then self._gui:Destroy() end
     if self._blurFx then self._blurFx:Destroy(); self._blurFx = nil end
     self._tip = nil
+    self._island = nil
     self._gui = nil
     self._locks = {}
     pcall(function() ContextActionService:UnbindAction("YqantgSink") end)
@@ -5450,8 +5472,10 @@ end
 --   · press     = squish + ripple
 ----------------------------------------------------------------------
 function Yqantg:_buildIsland()
+    if self._islandKilled then return nil end
     if self._island and self._island.pill.Parent then return self._island end
     local gui = self:_ensureGui()
+    local connStart = #self._conns
     local TextService = game:GetService("TextService")
     local IW, IH = 118, 34
     local BLK = Color3.new(0, 0, 0)
@@ -5664,6 +5688,9 @@ function Yqantg:_buildIsland()
         end
     end)
     clock.Text = os.date("%H:%M")
+    -- remember every connection the island made so _destroyIsland can drop them all
+    I.conns = {}
+    for i = connStart + 1, #self._conns do I.conns[#I.conns + 1] = self._conns[i] end
     -- pop in on load
     ps.Scale = 0.2
     tween(ps, 0.6, { Scale = 1 }, Enum.EasingStyle.Back)
@@ -5671,9 +5698,27 @@ function Yqantg:_buildIsland()
 end
 
 function Yqantg:IslandShow(title, text, secs, kind)
-    if self.Island == false then return end
+    if self.Island == false or self._islandKilled then return end
     local I = self:_buildIsland()
+    if not I then return end
     I.Show(tostring(title or ""), text and tostring(text) or "", secs, kind)
+end
+
+-- fully remove the Dynamic Island (pill + every connection); it will not come back until a new window is created
+function Yqantg:_destroyIsland()
+    self._islandKilled = true
+    local I = self._island
+    self._island = nil
+    if not I then return end
+    I.tok = (I.tok or 0) + 1
+    for _, c in ipairs(I.conns or {}) do pcall(function() c:Disconnect() end) end
+    I.conns = nil
+    local pill = I.pill
+    if pill and pill.Parent then
+        local sc = pill:FindFirstChildOfClass("UIScale")
+        if sc then tween(sc, 0.22, { Scale = 0 }, Enum.EasingStyle.Back, Enum.EasingDirection.In) end
+        task.delay(0.26, function() pcall(function() pill:Destroy() end) end)
+    end
 end
 
 function Yqantg:CreateWindow(cfg)
@@ -5681,6 +5726,7 @@ function Yqantg:CreateWindow(cfg)
     local gui = self:_ensureGui()
     local Window = { Tabs = {}, Visible = true, Minimized = false, ActiveTab = nil }
     table.insert(self.Windows, Window)
+    self._islandKilled = false
     self._hold = true      -- everything built before the entrance plays stays hidden (see Ent in this function)
     local function vgate() return Window.Visible and not Window._busy end
 
@@ -7287,8 +7333,8 @@ function Yqantg:CreateWindow(cfg)
         Window._outroDelay = hideT - 0.3
         Yqantg:_syncBlur()
         Yqantg:_sfx("Close")
-        if Yqantg.Island ~= false and HY() then
-            pcall(function() Yqantg:IslandShow(tostring(cfg.Title or "Yqantg Hub"), (Window._removing and "UI removed  ·  features still running" or "Hidden  ·  tap the mini to reopen"), 2) end)
+        if Yqantg.Island ~= false and HY() and not Window._removing then
+            pcall(function() Yqantg:IslandShow(tostring(cfg.Title or "Yqantg Hub"), "Hidden  ·  tap the mini to reopen", 2) end)
         end
         task.delay(hideT, function()
             if my ~= tok then return end
@@ -7370,6 +7416,7 @@ function Yqantg:CreateWindow(cfg)
         Yqantg:_lock("hover" .. tostring(Window), false)
         Yqantg:_lock("press" .. tostring(Window), false)
         Yqantg:_syncBlur()
+        if #Yqantg.Windows == 0 then pcall(function() Yqantg:_destroyIsland() end) end   -- last window gone: Dynamic Island goes too
     end
     function Window:SetTitle(s, sub) title.Text = s or title.Text; task.delay(0.05, fitHeader); if Window._plateLbl and s then Window._plateLbl.Text = "//  " .. string.upper(tostring(s)) end; if sub then subtitle.Text = "●  " .. sub; task.delay(0.05, fitHeader) end end
     function Window:Notify(o) Yqantg:Notify(o) end
@@ -7806,7 +7853,7 @@ function Yqantg:CreateWindow(cfg)
             if not on and t ~= prev then t.Group.Visible = false end
         end
         if prev ~= tab then
-            Yqantg:_sfx("Click")
+            Yqantg:_sfx("Tab")
             if prev then
                 prev._tok = (prev._tok or 0) + 1
                 local my = prev._tok
