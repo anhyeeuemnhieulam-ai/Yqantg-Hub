@@ -239,7 +239,7 @@ local Yqantg = {
     Flags        = {},
     Options      = {},
     Windows      = {},
-    CurrentTheme = "Black Crimson",
+    CurrentTheme = "Luxe",
     Style        = "Float",   -- "Float" (no frame, luxe) | "HyperOS" (soft light glass islands) | "Classic" (old neon look)
     TapOutsideToClose = false,
     Island       = true,      -- Dynamic Island pill at the top of the screen
@@ -1734,10 +1734,10 @@ end
 ----------------------------------------------------------------------
 do
     local def = {
-        Tint  = Color3.fromRGB(54, 13, 21),
-        Hi    = Color3.fromRGB(150, 36, 54),
-        Lo    = Color3.fromRGB(7, 0, 2),
-        Edge  = Color3.fromRGB(196, 48, 70),
+        Tint  = Color3.fromRGB(30, 27, 22),
+        Hi    = Color3.fromRGB(122, 102, 68),
+        Lo    = Color3.fromRGB(4, 3, 2),
+        Edge  = Color3.fromRGB(196, 166, 108),
         Gloss = 0.4,
         Body  = 0.42,
         Veil  = 0.9,
@@ -5869,7 +5869,7 @@ function Yqantg:CreateWindow(cfg)
         gradient(mist, "AccentGrad", NumberSequence.new({
             NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.45, 1), NumberSequenceKeypoint.new(1, 0.72),
         })).Rotation = 90
-        animate(mist, function(t) mist.BackgroundTransparency = math.clamp(0.5 - 0.5 * FX.beat(t), 0, 1) end, vgate)
+        animate(mist, function(t) mist.BackgroundTransparency = math.clamp(0.84 - 0.1 * (0.5 + 0.5 * math.sin(t * 0.55)), 0, 1) end, vgate)
     end
 
     -- cursor spotlight: stacked soft circles (a poor man's radial gradient) that glide behind the content and
@@ -6135,11 +6135,11 @@ function Yqantg:CreateWindow(cfg)
         pcall(function()
             local ring = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(60, 60), BackgroundTransparency = 1, ZIndex = 0, Parent = decor })
             corner(ring, 500)
-            local rs = create("UIStroke", { Thickness = 6, Color = Color3.fromRGB(236, 28, 58), Parent = ring })
+            local rs = create("UIStroke", { Thickness = 3, Color = resolve("Accent"), Parent = ring })
             tween(ring, 0.8, { Size = UDim2.fromOffset(980, 980) }, Enum.EasingStyle.Quint)
             tween(rs, 0.8, { Transparency = 1, Thickness = 0.5 })
             for i = 1, 2 do
-                local sl = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(0, 3), Rotation = i == 1 and -18 or 22, BackgroundColor3 = i == 1 and Color3.fromRGB(236, 28, 58) or Color3.fromRGB(255, 110, 120), BorderSizePixel = 0, ZIndex = 0, Parent = decor })
+                local sl = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(0, 3), Rotation = i == 1 and -18 or 22, BackgroundColor3 = i == 1 and resolve("Accent") or resolve("Glow1"), BorderSizePixel = 0, ZIndex = 0, Parent = decor })
                 tween(sl, 0.18, { Size = UDim2.fromOffset(900, 3) }, Enum.EasingStyle.Quint)
                 task.delay(0.12, function() tween(sl, 0.35, { BackgroundTransparency = 1 }) end)
                 task.delay(0.6, function() sl:Destroy() end)
@@ -6166,8 +6166,8 @@ function Yqantg:CreateWindow(cfg)
             ZIndex = 1, ClipsDescendants = true, Parent = Main,
         })
         local list = {}
-        for i = 1, UserInputService.TouchEnabled and 9 or 20 do
-            local sz = math.random(2, 4)
+        for i = 1, UserInputService.TouchEnabled and 5 or 10 do
+            local sz = math.random(2, 3)
             local f = create("Frame", {
                 Size = UDim2.fromOffset(sz, sz), BackgroundColor3 = WHITE, BackgroundTransparency = 0.6, BorderSizePixel = 0,
                 Position = UDim2.fromScale(math.random(), math.random()), ZIndex = 1, Parent = holder,
@@ -6182,7 +6182,7 @@ function Yqantg:CreateWindow(cfg)
                 if p.y < -0.02 then p.y = 1.02; p.x = math.random() end
                 p.f.Position = UDim2.fromScale(p.x + math.sin(t * 0.8 + p.ph) * 0.02, p.y)
                 -- flickers like a real ember and burns out as it rises
-                p.f.BackgroundTransparency = math.clamp(0.95 - math.clamp(p.y, 0, 1) * (0.7 - 0.25 * math.sin(t * p.fl + p.ph)), 0.2, 1)
+                p.f.BackgroundTransparency = math.clamp(0.95 - math.clamp(p.y, 0, 1) * (0.5 - 0.2 * math.sin(t * p.fl + p.ph)), 0.5, 1)
             end
         end, vgate)
         dust = { holder = holder, h = h }
