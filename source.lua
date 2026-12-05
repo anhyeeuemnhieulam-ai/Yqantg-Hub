@@ -218,6 +218,7 @@ local Yqantg = {
     Tooltips     = true,
     Tiles        = true,     -- consecutive toggles / buttons share a row (2-up tiles)
     AutoLoad     = true,     -- apply the saved auto-load config once the script has built its UI
+    AutoSaveUI   = true,     -- silently save the Settings panel (theme, scale, sliders, toggles) and restore it next launch
     BlockInput   = true,     -- sink camera / game input while the pointer is over the UI
     Decor        = true,     -- outer HUD (photo cards / brackets / sparks outside the window)
     AnimeGender  = "Both",   -- "Both" | "Girl" | "Boy" | "Flower" | "Space" | "Scenery" | "City" | "Mix"
@@ -1666,28 +1667,33 @@ end
 
 -- multi-touch safe tracking: a drag only follows the finger (InputObject) that started it.
 -- mouse: any MouseMovement / MouseButton1 counts.
--- anti-misswipe for sliders: a finger only grabs a slider after a clear HORIZONTAL swipe (or a 0.3 s hold).
--- Vertical swipes fall through to page scrolling and plain taps do nothing. Mouse = immediate.
--- Turn off with  Yqantg.SliderGuard = false
+-- anti-misswipe for sliders (touch). A finger only grabs a slider after
+--   * a clear, mostly HORIZONTAL swipe (14 px, at least 2.5x wider than tall), or
+--   * a still 0.45 s hold.
+-- Any vertical-ish move (9 px) hands the finger to page scrolling for good, plain taps do nothing, and
+-- the knob never jumps under the finger: arm(startPos) tells the slider where the touch began so it can
+-- keep the offset between knob and finger (value only changes by how far you really drag).
+-- Mouse = immediate + absolute. Turn everything off with  Yqantg.SliderGuard = false
 local function guardTouch(input, arm, abort)
     if input.UserInputType ~= Enum.UserInputType.Touch or Yqantg.SliderGuard == false then arm(); return end
     local sx, sy = input.Position.X, input.Position.Y
+    local start = Vector2.new(sx, sy)
     local settled, conn = false, nil
     local function finish() settled = true; if conn then conn:Disconnect(); conn = nil end end
     conn = UserInputService.InputChanged:Connect(function(i)
         if settled or i ~= input then return end
         local dx, dy = math.abs(i.Position.X - sx), math.abs(i.Position.Y - sy)
-        if dx > 8 and dx > dy * 1.5 then finish(); arm()
-        elseif dy > 8 then finish(); abort() end
+        if dx >= 14 and dx >= dy * 2.5 then finish(); arm(start)
+        elseif dy >= 9 then finish(); abort() end
     end)
     input.Changed:Connect(function()
         if input.UserInputState == Enum.UserInputState.End and not settled then finish(); abort() end
     end)
-    task.delay(0.3, function()
+    task.delay(0.45, function()
         if settled then return end
-        if math.abs(input.Position.X - sx) < 8 and math.abs(input.Position.Y - sy) < 8
+        if math.abs(input.Position.X - sx) < 7 and math.abs(input.Position.Y - sy) < 7
             and input.UserInputState ~= Enum.UserInputState.End then
-            finish(); arm()
+            finish(); arm(Vector2.new(input.Position.X, input.Position.Y))
         end
     end)
 end
@@ -3369,7 +3375,72 @@ function Yqantg:_queueAuto()
     end)
 end
 
+-- ===== UI SETTINGS: silent auto-save + auto-load ====================================
+--   The Settings panel (theme, UI scale, 3D depth, toggles, sliders, auto-clear, background) is written
+--   to <ConfigFolder>/ui_settings.yqui a moment after the LAST change and restored the next time a window
+--   is built. No buttons, no notifications. Off switch: Yqantg.AutoSaveUI = false (before CreateWindow).
+--   A .bak copy is kept, so a half-written file never loses the settings.
+function Yqantg:_uiRead()
+    if self.AutoSaveUI == false then return nil end
+    local p = self.ConfigFolder .. "/ui_settings.yqui"
+    for _, path in ipairs({ p, p .. ".bak" }) do
+        if Compat.isfile(path) then
+            local text = Compat.readfile(path)
+            if type(text) == "string" and text ~= "" then
+                local ok, data = pcall(HttpService.JSONDecode, HttpService, text)
+                if ok and type(data) == "table" and type(data.v) == "table" then
+                    self._uiLast = text
+                    return data.v
+                end
+            end
+        end
+    end
+    return nil
+end
+
+function Yqantg:_uiWrite(data)
+    local ok, js = pcall(HttpService.JSONEncode, HttpService, { v = data })
+    if not ok or type(js) ~= "string" then return false end
+    if js == self._uiLast then return true end            -- nothing changed since the last write
+    local p = self.ConfigFolder .. "/ui_settings.yqui"
+    Compat.makefolder(self.ConfigFolder)
+    if Compat.isfile(p) then
+        local old = Compat.readfile(p)
+        if type(old) == "string" and old ~= "" then Compat.writefile(p .. ".bak", old) end
+    end
+    if Compat.writefile(p, js) then self._uiLast = js; return true end
+    return false
+end
+
+function Yqantg:_uiFlush()
+    if not self._uiPending then return end
+    self._uiPending = false
+    local collect = self._uiCollect
+    if type(collect) ~= "function" then return end
+    local ok, data = pcall(collect)
+    if ok and type(data) == "table" then pcall(self._uiWrite, self, data) end
+end
+
+-- called by every control in the Settings panel; one writer thread, saves 0.8s after the last change
+-- (so dragging a slider = one write, not sixty)
+function Yqantg:_uiMark()
+    if self.AutoSaveUI == false or self._unloaded then return end
+    self._uiPending = true
+    self._uiAt = os.clock()
+    if self._uiBusy then return end
+    self._uiBusy = true
+    task.spawn(function()
+        while self._uiPending and not self._unloaded do
+            task.wait(0.3)
+            if os.clock() - (self._uiAt or 0) >= 0.8 then break end
+        end
+        self._uiBusy = false
+        self:_uiFlush()
+    end)
+end
+
 function Yqantg:Unload()
+    pcall(function() self:_uiFlush() end)       -- last Settings change still waiting? save it now
     self._unloaded = true
     for _, c in ipairs(self._conns) do pcall(function() c:Disconnect() end) end
     self._conns, self._themed, self._refresh = {}, {}, {}
@@ -3908,8 +3979,9 @@ function Section:AddSlider(o)
 
     addTip(hit, o.Tooltip)
     local dragging = false
+    local grabOff = 0     -- touch: knob-to-finger offset at the moment of the grab (no jump)
     local function fromInput(pos)
-        local a = math.clamp((pos.X - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
+        local a = math.clamp((pos.X + grabOff - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
         obj:Set(min + (max - min) * a)
     end
     local hovering, sTrack = false, nil
@@ -3926,9 +3998,13 @@ function Section:AddSlider(o)
     hit.InputBegan:Connect(function(i)
         if isPress(i) and not dragging then
             dragging = true; sTrack = i; armed = false
-            guardTouch(i, function()
+            guardTouch(i, function(start)
                 if sTrack ~= i then return end
                 armed = true
+                grabOff = 0
+                if start then
+                    grabOff = (track.AbsolutePosition.X + ((obj.Value - min) / math.max(max - min, 1e-9)) * track.AbsoluteSize.X) - start.X
+                end
                 knobSize(18)
                 tween(halo, 0.3, { Size = UDim2.fromOffset(36, 36) }, Enum.EasingStyle.Back)
                 tween(v, 0.15, { TextColor3 = resolve("Accent"), TextSize = 14 })
@@ -4658,8 +4734,9 @@ function Section:AddRangeSlider(o)
 
     local tracked, which
     local rArmed = false
+    local roff = 0     -- touch: knob-to-finger offset at the moment of the grab (no jump)
     local function move(x)
-        local val = snap(x)
+        local val = snap(x + roff)
         if which == 1 then a = math.min(val, b) else b = math.max(val, a) end
         commit()
     end
@@ -4673,13 +4750,16 @@ function Section:AddRangeSlider(o)
     hit.InputBegan:Connect(function(i)
         if isPress(i) and not tracked then
             tracked = i; rArmed = false
-            guardTouch(i, function()
+            guardTouch(i, function(start)
             if tracked ~= i then return end
             rArmed = true
-            local val = snap(i.Position.X)
+            local sx0 = start and start.X or i.Position.X     -- touch: pick the handle nearest to where the finger LANDED
+            local val = snap(sx0)
             -- grab the nearer handle (if both overlap, pick by side)
             local da, db = math.abs(val - a), math.abs(val - b)
             if da == db then which = (val <= a) and 1 or 2 else which = (da < db) and 1 or 2 end
+            roff = 0
+            if start then roff = (track.AbsolutePosition.X + (((which == 1) and a or b) - lo) / span * track.AbsoluteSize.X) - sx0 end
             self.Tab.Page.ScrollingEnabled = false
             tween(which == 1 and s1 or s2, 0.15, { Scale = 1.25 }, Enum.EasingStyle.Back)
             move(i.Position.X)
@@ -6850,6 +6930,8 @@ function Yqantg:CreateWindow(cfg)
     local function pct(v) return math.floor(v * 100 + 0.5) .. "%" end
 
     local function toggleRow(c, label, get, set)
+        local userSet = set
+        set = function(b) userSet(b); Yqantg:_uiMark() end       -- silent auto-save
         local r = create("TextButton", {
             Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, Text = "", AutoButtonColor = false,
             LayoutOrder = nextLO(c), ZIndex = 33, Parent = c,
@@ -6874,6 +6956,8 @@ function Yqantg:CreateWindow(cfg)
 
     -- slider: follows only the finger that started on it (multi-touch safe), scroll is paused while dragging
     local function sliderRow(c, label, lo, hi, step, get, set, fmt, commitOnRelease)
+        local userSet = set
+        set = function(v) userSet(v); Yqantg:_uiMark() end       -- silent auto-save (debounced)
         local r = create("Frame", { Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1, LayoutOrder = nextLO(c), ZIndex = 33, Parent = c })
         local tl = text(r, label, 12, "Text"); tl.Size = UDim2.new(1, -60, 0, 16); tl.ZIndex = 34
         local vl = text(r, "", 11, "Accent", Enum.Font.GothamBold)
@@ -6906,8 +6990,9 @@ function Yqantg:CreateWindow(cfg)
         refreshers[#refreshers + 1] = render
 
         local tracked, gx, gw
+        local goff = 0     -- touch: knob-to-finger offset at the moment of the grab (no jump)
         local function valueAt(x)
-            local a = math.clamp((x - gx) / math.max(gw, 1), 0, 1)
+            local a = math.clamp((x + goff - gx) / math.max(gw, 1), 0, 1)
             return math.clamp(math.floor((lo + a * (hi - lo)) / step + 0.5) * step, lo, hi)
         end
         local function drag(x)
@@ -6926,10 +7011,12 @@ function Yqantg:CreateWindow(cfg)
         hit.InputBegan:Connect(function(i)
             if isPress(i) and not tracked then
                 tracked = i; armed = false
-                guardTouch(i, function()
+                guardTouch(i, function(start)
                     if tracked ~= i then return end
                     armed = true
                     gx, gw = track.AbsolutePosition.X, track.AbsoluteSize.X
+                    goff = 0
+                    if start then goff = (gx + math.clamp((get() - lo) / (hi - lo), 0, 1) * gw) - start.X end
                     scroll.ScrollingEnabled = false
                     tween(kscale, 0.15, { Scale = 1.25 }, Enum.EasingStyle.Back)
                     drag(i.Position.X)
@@ -7000,7 +7087,7 @@ function Yqantg:CreateWindow(cfg)
         create("UIStroke", { Thickness = 1, Color = Color3.fromRGB(120, 120, 128), Transparency = 0.4, Parent = dot })
         local tl = text(b, n, 11, "Text"); tl.Position = UDim2.fromOffset(24, 0); tl.Size = UDim2.new(1, -26, 1, 0); tl.ZIndex = 35
         themeBtns[n] = stroke(b, "Accent", 1.4, 1)
-        b.MouseButton1Click:Connect(function() Yqantg:_sfx("Click"); Yqantg:SetTheme(n) end)
+        b.MouseButton1Click:Connect(function() Yqantg:_sfx("Click"); Yqantg:SetTheme(n); Yqantg:_uiMark() end)
     end
     local function renderThemes() for n, st in pairs(themeBtns) do st.Transparency = (n == Yqantg.CurrentTheme) and 0.05 or 1 end end
     onTheme(renderThemes); renderThemes()
@@ -7023,9 +7110,11 @@ function Yqantg:CreateWindow(cfg)
             return
         end
         Yqantg.AnimeIcons = true
+        Window._bgOff = false
         Window:SetBackground("anime")
+        Yqantg:_uiMark()
     end)
-    buttonRow(bgCard, "REMOVE BACKGROUND", function() Window:SetBackground(false) end)
+    buttonRow(bgCard, "REMOVE BACKGROUND", function() Window._bgOff = true; Window:SetBackground(false); Yqantg:_uiMark() end)
 
     -- SOUND & INPUT
     local sndCard = card("SOUND & INPUT")
@@ -7221,8 +7310,53 @@ function Yqantg:CreateWindow(cfg)
         Yqantg.Tooltips = defaults.tips
         Yqantg.AutoClean = defaults.auto; Yqantg.AutoCleanInterval = defaults.autoInt; acT = 0
         Window:SetBackgroundTransparency(defaults.bg)
+        Window._bgOff = false
         for _, f in ipairs(refreshers) do f() end
+        Yqantg:_uiMark()
     end
+    -- ===== silent auto-save / auto-load of this panel (nothing shown, nothing announced) =====
+    Yqantg._uiCollect = function()
+        return {
+            theme = Yqantg.CurrentTheme, scale = Window._scale, depth = Yqantg.Depth,
+            par = Yqantg.Parallax and true or false, blur = Yqantg.BlurEnabled and true or false,
+            tips = Yqantg.Tooltips ~= false, snd = Yqantg.SoundEnabled and true or false,
+            vol = Yqantg.SoundVolume or 1, phy = Yqantg.PhysicsUI ~= false,
+            rfx = Yqantg.RandomFX ~= false, rfh = Yqantg.RandomFXHover ~= false,
+            block = Yqantg.BlockInput and true or false,
+            auto = Yqantg.AutoClean and true or false, autoInt = Yqantg.AutoCleanInterval or 120,
+            bg = Window._bgAlpha or 0.6, bgOff = Window._bgOff == true,
+        }
+    end
+    Window._applyUI = function(d)
+        local function isb(x) return type(x) == "boolean" end
+        local function isn(x) return type(x) == "number" and x == x end
+        if type(d.theme) == "string" and Yqantg.Themes[d.theme] and d.theme ~= Yqantg.CurrentTheme then Yqantg:SetTheme(d.theme) end
+        if isn(d.scale) then
+            -- never restore a size that no longer fits this screen (saved on PC, opened on phone)
+            local fit, cam2 = 1.5, workspace.CurrentCamera
+            if cam2 and not FL() then
+                local vp = cam2.ViewportSize
+                fit = math.max(0.5, math.min(vp.X / (fs.X.Offset + 40), vp.Y / (fs.Y.Offset + 40), 1.5))
+            end
+            setScale(math.min(d.scale, fit))
+        end
+        if isn(d.depth) then Yqantg:SetDepth(d.depth) end
+        if isb(d.par) then Yqantg.Parallax = d.par end
+        if isb(d.blur) then Yqantg.BlurEnabled = d.blur end            -- the open animation syncs the blur itself
+        if isb(d.tips) then Yqantg.Tooltips = d.tips end
+        if isb(d.snd) then Yqantg.SoundEnabled = d.snd end
+        if isn(d.vol) then Yqantg.SoundVolume = math.clamp(d.vol, 0, 1.5) end
+        if isb(d.phy) then Yqantg.PhysicsUI = d.phy end
+        if isb(d.rfx) then Yqantg.RandomFX = d.rfx end
+        if isb(d.rfh) then Yqantg.RandomFXHover = d.rfh end
+        if isb(d.block) then Yqantg.BlockInput = d.block; Yqantg:_lock("refresh", false) end
+        if isb(d.auto) then Yqantg.AutoClean = d.auto end
+        if isn(d.autoInt) then Yqantg.AutoCleanInterval = math.clamp(d.autoInt, 30, 600) end
+        if isn(d.bg) then Window:SetBackgroundTransparency(math.clamp(d.bg, 0, 1)) end
+        if d.bgOff == true then Window._bgOff = true; Window:SetBackground(false) end
+        for _, f in ipairs(refreshers) do pcall(f) end
+    end
+
     local footCard = card(nil)
     buttonRow(footCard, "RESET ALL SETTINGS", resetAll)
     local sup = Compat.report()
@@ -7586,6 +7720,7 @@ function Yqantg:CreateWindow(cfg)
         end
         Yqantg:_image(src, function(asset)
             if not bgImg.Parent then return end
+            if Window._bgOff then return end            -- removed in Settings (and saved): stays removed
             bgImg.Image = asset
             bgImg.Visible = not FL()
             bgImg.ImageTransparency = 1
@@ -8320,6 +8455,14 @@ function Yqantg:CreateWindow(cfg)
         end
     end
 
+    -- silent auto-load: put the Settings panel back the way the user left it
+    if Yqantg.AutoSaveUI ~= false and Window._applyUI then
+        pcall(function()
+            local saved = Yqantg:_uiRead()
+            if saved then Window._applyUI(saved) end
+        end)
+    end
+
     -- built-in Info tab: always first, always shown, locked against edits from scripts
     do
         SEAL.build = true
@@ -9009,7 +9152,7 @@ do
         "Track", "NewCache", "RegisterCleaner", "GetPending", "Clean", "GetSupport",
         "_sfx", "_blur", "_syncBlur", "_lock", "_download", "_randomAnime", "_warmPool",
         "_image", "_startAnimator", "_ensureGui", "_buildTip", "_showTip", "_hideTip",
-        "_moveTip", "_queueAuto",
+        "_moveTip", "_queueAuto", "_uiRead", "_uiWrite", "_uiFlush", "_uiMark",
     }
     local vault = {}
     for _, name in ipairs(LOCKED_METHODS) do
