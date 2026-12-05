@@ -1,290 +1,4 @@
---// Yqantg Guard Header (An toàn hơn khi dán ở đầu file)
-if not getgenv then
-    return
-end
 
-if getgenv()._YqantgGuardLoaded then
-    return
-end
-getgenv()._YqantgGuardLoaded = true
-
-local _yqGuard_Players = game:GetService("Players")
-local _yqGuard_CoreGui = game:GetService("CoreGui")
-local _yqGuard_TweenService = game:GetService("TweenService")
-local _yqGuard_ScriptContext = game:GetService("ScriptContext")
-
-local _yqGuard_LocalPlayer = _yqGuard_Players.LocalPlayer
-if not _yqGuard_LocalPlayer then
-    _yqGuard_Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
-    _yqGuard_LocalPlayer = _yqGuard_Players.LocalPlayer
-end
-
-local function _yqGuard_ShowBanner()
-    pcall(function()
-        local targetParent = (gethui and gethui()) or _yqGuard_CoreGui
-        local oldGui = targetParent:FindFirstChild("YqantgAntiLoaderGui")
-        if oldGui then
-            oldGui:Destroy()
-        end
-
-        local screenGui = Instance.new("ScreenGui")
-        screenGui.Name = "YqantgAntiLoaderGui"
-        screenGui.ResetOnSpawn = false
-        screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-        screenGui.DisplayOrder = 999999
-        screenGui.Parent = targetParent
-
-        local mainFrame = Instance.new("Frame")
-        mainFrame.Name = "MainFrame"
-        mainFrame.AnchorPoint = Vector2.new(0.5, 0)
-        mainFrame.Position = UDim2.new(0.5, 0, 0, -110)
-        mainFrame.Size = UDim2.new(0, 560, 0, 78)
-        mainFrame.BackgroundColor3 = Color3.fromRGB(16, 18, 26)
-        mainFrame.BackgroundTransparency = 0.08
-        mainFrame.BorderSizePixel = 0
-        mainFrame.ClipsDescendants = true
-        mainFrame.Parent = screenGui
-
-        local corner = Instance.new("UICorner")
-        corner.CornerRadius = UDim.new(0, 14)
-        corner.Parent = mainFrame
-
-        local stroke = Instance.new("UIStroke")
-        stroke.Thickness = 1.6
-        stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-        stroke.Parent = mainFrame
-
-        local strokeGradient = Instance.new("UIGradient")
-        strokeGradient.Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 225, 255)),
-            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(155, 85, 255)),
-            ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 65, 145))
-        })
-        strokeGradient.Parent = stroke
-
-        local accentBar = Instance.new("Frame")
-        accentBar.Size = UDim2.new(0, 5, 1, 0)
-        accentBar.Position = UDim2.new(0, 0, 0, 0)
-        accentBar.BorderSizePixel = 0
-        accentBar.Parent = mainFrame
-
-        local accentGradient = Instance.new("UIGradient")
-        accentGradient.Rotation = 90
-        accentGradient.Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 225, 255)),
-            ColorSequenceKeypoint.new(1, Color3.fromRGB(185, 70, 255))
-        })
-        accentGradient.Parent = accentBar
-
-        local titleLabel = Instance.new("TextLabel")
-        titleLabel.BackgroundTransparency = 1
-        titleLabel.Position = UDim2.new(0, 18, 0, 8)
-        titleLabel.Size = UDim2.new(1, -30, 0, 42)
-        titleLabel.Font = Enum.Font.GothamBold
-        titleLabel.Text = "Yqantg Anti :Kick - Report - Tamper - Flag - Sus - Hack - Veritfy - flag - Cheat - Exploiting - suspicious Loader..."
-        titleLabel.TextColor3 = Color3.fromRGB(245, 248, 255)
-        titleLabel.TextSize = 13
-        titleLabel.TextWrapped = true
-        titleLabel.TextXAlignment = Enum.TextXAlignment.Left
-        titleLabel.TextYAlignment = Enum.TextYAlignment.Center
-        titleLabel.Parent = mainFrame
-
-        local subLabel = Instance.new("TextLabel")
-        subLabel.BackgroundTransparency = 1
-        subLabel.Position = UDim2.new(0, 18, 1, -24)
-        subLabel.Size = UDim2.new(1, -30, 0, 18)
-        subLabel.Font = Enum.Font.GothamMedium
-        subLabel.Text = "ACTIVE SHIELD  |  METATABLE & NAMECALL HOOK READY"
-        subLabel.TextColor3 = Color3.fromRGB(80, 245, 175)
-        subLabel.TextSize = 11
-        subLabel.TextXAlignment = Enum.TextXAlignment.Left
-        subLabel.Parent = mainFrame
-
-        local progressTrack = Instance.new("Frame")
-        progressTrack.BackgroundColor3 = Color3.fromRGB(35, 40, 56)
-        progressTrack.BorderSizePixel = 0
-        progressTrack.Position = UDim2.new(0, 5, 1, -3)
-        progressTrack.Size = UDim2.new(1, -5, 0, 3)
-        progressTrack.Parent = mainFrame
-
-        local progressFill = Instance.new("Frame")
-        progressFill.BackgroundColor3 = Color3.fromRGB(0, 225, 255)
-        progressFill.BorderSizePixel = 0
-        progressFill.Size = UDim2.new(1, 0, 1, 0)
-        progressFill.Parent = progressTrack
-
-        task.spawn(function()
-            while screenGui.Parent do
-                strokeGradient.Rotation = (strokeGradient.Rotation + 2) % 360
-                task.wait(0.03)
-            end
-        end)
-
-        local tweenIn = _yqGuard_TweenService:Create(
-            mainFrame,
-            TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
-            { Position = UDim2.new(0.5, 0, 0, 18) }
-        )
-        tweenIn:Play()
-
-        local tweenBar = _yqGuard_TweenService:Create(
-            progressFill,
-            TweenInfo.new(4.2, Enum.EasingStyle.Linear, Enum.EasingDirection.Out),
-            { Size = UDim2.new(0, 0, 1, 0) }
-        )
-        tweenBar:Play()
-
-        task.delay(10, function()
-            if mainFrame and mainFrame.Parent then
-                local tweenOut = _yqGuard_TweenService:Create(
-                    mainFrame,
-                    TweenInfo.new(0.4, Enum.EasingStyle.Quint, Enum.EasingDirection.In),
-                    { Position = UDim2.new(0.5, 0, 0, -110) }
-                )
-                tweenOut:Play()
-                tweenOut.Completed:Wait()
-            end
-            if screenGui and screenGui.Parent then
-                screenGui:Destroy()
-            end
-        end)
-    end)
-end
-
-_yqGuard_ShowBanner()
-
---// 1. Lọc từ khóa remote nghi vấn (giảm từ khóa phổ thông để ít chặn nhầm)
-local _yqGuard_BlockedKeywords = {
-    "report", "ban", "kick", "flag", "cheat", "exploit",
-    "detect", "anticheat", "punish", "sus", "suspicious", "tamper", "hack"
-}
-
-local function _yqGuard_IsSuspicious(name, args)
-    local lowerName = tostring(name):lower()
-    for _, word in ipairs(_yqGuard_BlockedKeywords) do
-        if lowerName:find(word, 1, true) then
-            return true
-        end
-    end
-
-    if type(args) == "table" then
-        for _, arg in ipairs(args) do
-            if type(arg) == "string" then
-                local lowerArg = arg:lower()
-                for _, word in ipairs(_yqGuard_BlockedKeywords) do
-                    if lowerArg:find(word, 1, true) then
-                        return true
-                    end
-                end
-            end
-        end
-    end
-
-    return false
-end
-
---// 2. Tắt kết nối ScriptContext.Error nếu executor hỗ trợ getconnections
-pcall(function()
-    if type(getconnections) == "function" then
-        for _, connection in ipairs(getconnections(_yqGuard_ScriptContext.Error)) do
-            connection:Disable()
-        end
-    end
-end)
-
---// 3. Anti-Kick & Remote Blocker (bọc an toàn khi thiếu hàm executor)
-pcall(function()
-    if type(hookmetamethod) ~= "function" or type(getnamecallmethod) ~= "function" then
-        return
-    end
-
-    local _checkcaller = type(checkcaller) == "function" and checkcaller or function()
-        return false
-    end
-    local _newcclosure = type(newcclosure) == "function" and newcclosure or function(fn)
-        return fn
-    end
-    local _cloneref = type(cloneref) == "function" and cloneref or function(inst)
-        return inst
-    end
-    local _clonefunction = type(clonefunction) == "function" and clonefunction or function(fn)
-        return fn
-    end
-
-    if type(getgenv().ED_AntiKick) ~= "table" then
-        getgenv().ED_AntiKick = {
-            Enabled = true,
-            SendNotifications = false,
-            CheckCaller = true
-        }
-    else
-        getgenv().ED_AntiKick.Enabled = true
-        getgenv().ED_AntiKick.SendNotifications = false
-    end
-
-    local playersCached = _cloneref(_yqGuard_Players)
-    local localPlayerCached = _cloneref(playersCached.LocalPlayer or _yqGuard_LocalPlayer)
-    local findFirstChild = _clonefunction(game.FindFirstChild)
-
-    local function compareInstances(a, b)
-        return typeof(a) == "Instance" and typeof(b) == "Instance" and a == b
-    end
-
-    local function canCastToStdString(...)
-        return pcall(findFirstChild, game, ...)
-    end
-
-    local oldIndex
-    oldIndex = hookmetamethod(game, "__index", _newcclosure(function(self, key)
-        if not _checkcaller() and compareInstances(self, localPlayerCached) and type(key) == "string" and key:lower() == "kick" then
-            error("Expected ':' not '.' calling member function Kick", 2)
-        end
-        return oldIndex(self, key)
-    end))
-
-    local oldNamecall
-    oldNamecall = hookmetamethod(game, "__namecall", _newcclosure(function(self, ...)
-        local method = getnamecallmethod()
-        local args = { ... }
-        local message = args[1]
-
-        if not _checkcaller() then
-            if (method == "FireServer" or method == "InvokeServer") and (self:IsA("RemoteEvent") or self:IsA("RemoteFunction")) then
-                if _yqGuard_IsSuspicious(self.Name, args) then
-                    return nil
-                end
-            end
-
-            if compareInstances(self, localPlayerCached) and type(method) == "string" and method:lower() == "kick" then
-                return nil
-            end
-        end
-
-        local cfg = getgenv().ED_AntiKick
-        local callerOk = (not cfg.CheckCaller) or (not _checkcaller())
-        if cfg.Enabled and callerOk and compareInstances(self, localPlayerCached) and type(method) == "string" then
-            local normalized = method:gsub("^%l", string.upper)
-            if normalized == "Kick" and canCastToStdString(message) then
-                return nil
-            end
-        end
-
-        return oldNamecall(self, ...)
-    end))
-
-    if type(hookfunction) == "function" and localPlayerCached and type(localPlayerCached.Kick) == "function" then
-        local oldKick
-        oldKick = hookfunction(localPlayerCached.Kick, _newcclosure(function(...)
-            local self, message = ...
-            local cfg = getgenv().ED_AntiKick
-            local callerOk = (not cfg.CheckCaller) or (not _checkcaller())
-            if cfg.Enabled and callerOk and compareInstances(self, localPlayerCached) and canCastToStdString(message) then
-                return nil
-            end
-            return oldKick(...)
-        end))
-    end
-end)
 local function svc(name)
     local s = game:GetService(name)
     if cloneref then
@@ -496,7 +210,9 @@ local Yqantg = {
     BlurEnabled  = true,     -- backdrop blur while a window is open
     PhysicsUI    = true,     -- open / close: everything drops in and falls out with real gravity + bounce
     RandomFX     = true,     -- random premium effect on every click / toggle / tab
-    RandomFXHover = true,    -- small random sparkle when hovering a button
+    RandomFXHover = false,   -- small random sparkle when hovering a button (off by default: calmer, more premium)
+    Refined      = true,     -- premium pass: only elegant click effects (no confetti / glitch / bubbles), no stacked FX
+    Spotlight    = true,     -- soft accent light that glides behind the UI and follows the cursor
     SoundEnabled = true,
     SoundVolume  = 1,        -- 0..1.5 multiplier for all sound cues
     Tooltips     = true,
@@ -811,7 +527,7 @@ function Yqantg:_sfx(kind)
     if not id then return end
     self._sfxN = (self._sfxN or 0) + 1   -- counts every cue (the global click hook uses it to avoid double sounds)
     local speed = ({ Click = 1, Toggle = 1.25, Open = 0.85, Close = 0.7, Notify = 1.5, Tab = 1.4 })[kind] or 1
-    local snd = create("Sound", { SoundId = id, Volume = 0.25 * (self.SoundVolume or 1), PlaybackSpeed = speed, Parent = self._gui })
+    local snd = create("Sound", { SoundId = id, Volume = 0.9 * (self.SoundVolume or 1), PlaybackSpeed = speed, Parent = self._gui })
     pcall(function() snd:Play() end)
     task.delay(2.5, function() snd:Destroy() end)
 end
@@ -1469,6 +1185,10 @@ FXLIST[12] = function(host, w, h, x, y)
     end
 end
 
+-- Refined pool: rings, diamonds, beam, neon wash, sparkles, shine and liquid ripple only.
+-- (Yqantg.Refined = false brings back the full random bag: confetti, glitch, bubbles, rays, comet)
+local REFINED = { 1, 4, 6, 8, 9, 10, 11 }
+
 -- bounce the button itself (only for real filled buttons that have no UIScale of their own)
 local function fxBounce(host)
     if host.BackgroundTransparency > 0.9 or host:FindFirstChildOfClass("UIScale") then return end
@@ -1496,14 +1216,18 @@ function FX.random(host, x, y)
     local w, h, lx, ly = fxPointer(host, s, x, y)
     if w * h > 560 * 300 or w < 8 or h < 8 then return end     -- skip window-sized overlays / drag handles
     if #FXBAG == 0 then
-        for i = 1, #FXLIST do FXBAG[i] = i end
+        if Yqantg.Refined ~= false then
+            for i = 1, #REFINED do FXBAG[i] = REFINED[i] end
+        else
+            for i = 1, #FXLIST do FXBAG[i] = i end
+        end
         for i = #FXBAG, 2, -1 do local j = math.random(i); FXBAG[i], FXBAG[j] = FXBAG[j], FXBAG[i] end
         if FXBAG[#FXBAG] == FXLAST then FXBAG[#FXBAG], FXBAG[1] = FXBAG[1], FXBAG[#FXBAG] end
     end
     local idx = table.remove(FXBAG)
     FXLAST = idx
     pcall(FXLIST[idx], host, w, h, lx, ly)
-    if math.random() < 0.35 then            -- sometimes stack a light second layer
+    if Yqantg.Refined == false and math.random() < 0.35 then            -- sometimes stack a light second layer
         local extra = ({ 8, 9, 1, 3 })[math.random(1, 4)]
         if extra ~= idx then pcall(FXLIST[extra], host, w, h, lx, ly) end
     end
@@ -6146,6 +5870,39 @@ function Yqantg:CreateWindow(cfg)
             NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.45, 1), NumberSequenceKeypoint.new(1, 0.72),
         })).Rotation = 90
         animate(mist, function(t) mist.BackgroundTransparency = math.clamp(0.5 - 0.5 * FX.beat(t), 0, 1) end, vgate)
+    end
+
+    -- cursor spotlight: stacked soft circles (a poor man's radial gradient) that glide behind the content and
+    -- follow the pointer, tinted with the live accent.  off:  Yqantg.Spotlight = false
+    if Yqantg.Spotlight ~= false and not touchOnly() then
+        pcall(function()
+            local holder = create("Frame", {
+                Name = "Spotlight", BackgroundTransparency = 1, BorderSizePixel = 0, Active = false,
+                Size = UDim2.fromOffset(0, 0), ZIndex = 1, Visible = false, Parent = Main,
+            })
+            for _, d in ipairs({ 460, 380, 310, 245, 185, 130, 80 }) do
+                local c = create("Frame", {
+                    AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(d, d),
+                    BackgroundTransparency = 0.972, BorderSizePixel = 0, Active = false, ZIndex = 1, Parent = holder,
+                })
+                create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = c })
+                bind(c, "BackgroundColor3", "Accent")
+            end
+            local sx, sy = nil, nil
+            animate(holder, function()
+                local m = UserInputService:GetMouseLocation()
+                local ap, as = Main.AbsolutePosition, Main.AbsoluteSize
+                local sc = scale and scale.Scale or 1
+                if as.X < 1 or as.Y < 1 or sc <= 0 then return end
+                local inside = m.X >= ap.X and m.Y >= ap.Y and m.X <= ap.X + as.X and m.Y <= ap.Y + as.Y
+                holder.Visible = inside
+                if not inside then return end
+                local tx, ty = (m.X - ap.X) / sc, (m.Y - ap.Y) / sc
+                if not sx then sx, sy = tx, ty end
+                sx = sx + (tx - sx) * 0.2; sy = sy + (ty - sy) * 0.2     -- eased, so it glides instead of snapping
+                holder.Position = UDim2.fromOffset(sx, sy)
+            end, vgate)
+        end)
     end
 
     ------------------------------------------------ OUTER HUD (lives OUTSIDE the window frame)
