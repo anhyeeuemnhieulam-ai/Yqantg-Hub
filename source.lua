@@ -208,7 +208,7 @@ local Yqantg = {
     Depth        = 1,        -- 3D intensity (0 = flat, 1 = default, 1.5 = max)
     Parallax     = true,     -- window follows cursor with depth
     BlurEnabled  = true,     -- backdrop blur while a window is open
-    PhysicsUI    = true,     -- open / close: everything drops in and falls out with real gravity + bounce
+    PhysicsUI    = false,    -- open / close: true = drops in with gravity + bounce, false = smooth tween (premium default)
     RandomFX     = true,     -- random premium effect on every click / toggle / tab
     RandomFXHover = false,   -- small random sparkle when hovering a button (off by default: calmer, more premium)
     Refined      = true,     -- premium pass: only elegant click effects (no confetti / glitch / bubbles), no stacked FX
@@ -1260,6 +1260,20 @@ local function fxAttach(b)
     b.MouseEnter:Connect(function()
         if b:GetAttribute("NoFX") then return end
         FX.hover(b)
+    end)
+    -- premium hover: a thin accent hairline fades in around filled buttons (skips invisible hit areas / big overlays)
+    local hair
+    b.MouseEnter:Connect(function()
+        if b:GetAttribute("NoFX") or b:GetAttribute("NoHair") or Yqantg.Hairline == false then return end
+        if b.BackgroundTransparency > 0.9 or b.AbsoluteSize.X * b.AbsoluteSize.Y > 560 * 300 then return end
+        if not (hair and hair.Parent) then
+            hair = create("UIStroke", { Name = "_Hair", Thickness = 1, Transparency = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = b })
+            bind(hair, "Color", "Accent")
+        end
+        tween(hair, 0.18, { Transparency = 0.4 })
+    end)
+    b.MouseLeave:Connect(function()
+        if hair and hair.Parent then tween(hair, 0.28, { Transparency = 1 }) end
     end)
 end
 
@@ -6629,7 +6643,7 @@ function Yqantg:CreateWindow(cfg)
         CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.Y, ZIndex = 31, Parent = panel,
     })
     create("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 12), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), Parent = scroll })
-    create("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = scroll })
+    create("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder, Parent = scroll })
 
     local cardOrder, rowN = 0, setmetatable({}, { __mode = "k" })
     local function nextLO(c) rowN[c] = (rowN[c] or 0) + 1; return rowN[c] end
@@ -6642,11 +6656,13 @@ function Yqantg:CreateWindow(cfg)
         bind(c, "BackgroundColor3", "Element")
         corner(c, 6)
         stroke(c, "Stroke", 1, 0.55)
-        create("UIPadding", { PaddingTop = UDim.new(0, 9), PaddingBottom = UDim.new(0, 10), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = c })
-        create("UIListLayout", { Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder, Parent = c })
+        create("UIPadding", { PaddingTop = UDim.new(0, 12), PaddingBottom = UDim.new(0, 12), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), Parent = c })
+        create("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = c })
         if title then
-            local h = text(c, title, 10, "SubText", Enum.Font.GothamBold)
+            local h = text(c, title, 10, "Accent", Enum.Font.GothamBold)
             h.Size = UDim2.new(1, 0, 0, 12); h.LayoutOrder = nextLO(c); h.ZIndex = 33
+            local ln = create("Frame", { Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, LayoutOrder = nextLO(c), ZIndex = 33, Parent = c })
+            gradient(ln, "AccentGrad", NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) }))
         end
         return c
     end
@@ -6830,117 +6846,6 @@ function Yqantg:CreateWindow(cfg)
         Window:SetBackground("anime")
     end)
     buttonRow(bgCard, "REMOVE BACKGROUND", function() Window:SetBackground(false) end)
-
-    -- ANIME GALLERY (girl / boy pictures -> background or the two outer photo cards)
-    do
-        local galCard = card("ANIME GALLERY")
-        local applyTo = "BG"
-        local galleryFill
-
-        local group = {}
-        local function chipRow(items, current, onPick, shared)
-            local r = create("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, LayoutOrder = nextLO(galCard), ZIndex = 33, Parent = galCard })
-            create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = r })
-            local chips = {}
-            local function paint()
-                for key, st in pairs(chips) do st.Transparency = (current() == key) and 0.05 or 1 end
-            end
-            for idx, it in ipairs(items) do
-                local b = create("TextButton", {
-                    Size = UDim2.new(1 / #items, -(6 * (#items - 1)) / #items, 1, 0), BorderSizePixel = 0, AutoButtonColor = false,
-                    Text = "", LayoutOrder = idx, ZIndex = 34, Parent = r,
-                })
-                bind(b, "BackgroundColor3", "Panel"); corner(b, 5)
-                local tl = text(b, it[2], 10, "Text", Enum.Font.GothamBold)
-                tl.Size = UDim2.fromScale(1, 1); tl.TextXAlignment = Enum.TextXAlignment.Center; tl.ZIndex = 35
-                chips[it[1]] = stroke(b, "Accent", 1.4, 1)
-                b.MouseButton1Click:Connect(function()
-                    Yqantg:_sfx("Click"); onPick(it[1])
-                    if shared then for _, f in ipairs(shared) do f() end else paint() end
-                end)
-            end
-            onTheme(paint); paint()
-            if shared then shared[#shared + 1] = paint end
-            return paint
-        end
-
-        local function pickCat(c)
-            Yqantg.AnimeGender = c
-            Window:ShuffleCards()
-            if galleryFill then galleryFill() end
-        end
-        local curCat = function() return Yqantg.AnimeGender or "Both" end
-        chipRow({ { "Both", "BOTH" }, { "Girl", "GIRL" }, { "Boy", "BOY" }, { "Mix", "MIX" } }, curCat, pickCat, group)
-        chipRow({ { "Flower", "FLOWER" }, { "Space", "SPACE" }, { "Scenery", "SCENERY" }, { "City", "CITY" } }, curCat, pickCat, group)
-        chipRow({ { "BG", "BACKGROUND" }, { "L", "LEFT CARD" }, { "R", "RIGHT CARD" } },
-            function() return applyTo end,
-            function(k) applyTo = k end)
-
-        local grid = create("Frame", { Size = UDim2.new(1, 0, 0, 110), BackgroundTransparency = 1, LayoutOrder = nextLO(galCard), ZIndex = 33, Parent = galCard })
-        create("UIGridLayout", {
-            CellSize = UDim2.new(1 / 3, -4, 0, 52), CellPadding = UDim2.fromOffset(6, 6),
-            SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid,
-        })
-        local thumbs = {}
-        for i = 1, 6 do
-            local t = create("ImageButton", {
-                BorderSizePixel = 0, AutoButtonColor = false, ScaleType = Enum.ScaleType.Crop, Image = "",
-                LayoutOrder = i, ZIndex = 34, Parent = grid,
-            })
-            bind(t, "BackgroundColor3", "Panel"); corner(t, 5)
-            local st = stroke(t, "Stroke", 1, 0.3)
-            local lbl = create("TextLabel", {
-                BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 5, 1, -3), Size = UDim2.new(1, -10, 0, 10),
-                Text = "", TextSize = 8, Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextStrokeTransparency = 0.4,
-                TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 36, Parent = t,
-            })
-            t.MouseEnter:Connect(function() tween(st, 0.15, { Color = resolve("Accent"), Transparency = 0 }) end)
-            t.MouseLeave:Connect(function() tween(st, 0.2, { Color = resolve("Stroke"), Transparency = 0.3 }) end)
-            local item = { btn = t, lbl = lbl }
-            thumbs[i] = item
-            t.MouseButton1Click:Connect(function()
-                if not item.asset then return end
-                Yqantg:_sfx("Click")
-                if applyTo == "BG" then Window:SetBackground(item.asset)
-                else Window:SetPortrait(applyTo, item.asset) end
-            end)
-        end
-
-        local busy = false
-        function galleryFill()
-            if busy then return end
-            if not Compat.canAssets then
-                Yqantg:Notify({ Title = "Images unavailable", Content = "Needs writefile + getcustomasset (or put rbxassetid ids in Yqantg.AnimeCustom).", Type = "Warning" })
-                return
-            end
-            busy = true
-            for _, it in ipairs(thumbs) do it.btn.Image = ""; it.asset = nil; it.lbl.Text = "..." end
-            task.spawn(function()
-                for i, it in ipairs(thumbs) do
-                    if Yqantg._unloaded or not it.btn.Parent then break end
-                    local g
-                    if Yqantg.AnimeGender == "Both" or Yqantg.AnimeGender == nil then g = (i % 2 == 1) and "Girl" or "Boy"
-                    else g = resolveGender(Yqantg, nil) end
-                    local asset = Yqantg:_randomAnime(g)
-                    if not asset then Yqantg:_image(string.lower(g), function(a) asset = a end) end
-                    if asset and it.btn.Parent then
-                        it.asset = asset
-                        it.btn.Image = asset
-                        it.lbl.Text = string.upper(g)
-                    else
-                        it.lbl.Text = "-"
-                    end
-                end
-                busy = false
-            end)
-        end
-        Window._galleryFill = galleryFill
-
-        buttonRow(galCard, "REFRESH IMAGES", galleryFill)
-        buttonRow(galCard, "SHUFFLE OUTER CARDS", function() Window:ShuffleCards() end)
-        toggleRow(galCard, "Auto-rotate cards", function() return Yqantg.GalleryRotate ~= false end, function(b) Yqantg.GalleryRotate = b end)
-        toggleRow(galCard, "Outer HUD (outside window)", function() return not Window._hideDecor end, function(b) Window:SetDecor(b) end)
-    end
 
     -- SOUND & INPUT
     local sndCard = card("SOUND & INPUT")
