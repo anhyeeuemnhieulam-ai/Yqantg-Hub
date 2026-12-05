@@ -204,7 +204,7 @@ do
 end
 
 local Yqantg = {
-    Version      = "3.0.0",
+    Version      = "4.0.0",
     Depth        = 1,        -- 3D intensity (0 = flat, 1 = default, 1.5 = max)
     Parallax     = true,     -- window follows cursor with depth
     BlurEnabled  = true,     -- backdrop blur while a window is open
@@ -2278,589 +2278,109 @@ local function playIntro(self)
     g.DescendantAdded:Connect(function(d) pcall(function() d.Archivable = false end) end)
     pcall(function() g.ScreenInsets = Enum.ScreenInsets.None end)
     Compat.mountGui(g)
-    local TextService = svc("TextService")
 
-    -- ===== BLACK FLASH (crimson) ============================================================
-    -- dark void -> cracking black lightning with blue edges -> the title is slammed in with a
-    -- white/blue impact flash, shockwaves, sparks and screen shake -> loading -> final strike
-    -- and a diagonal slash splits the screen open.   (tap / click after 1 s = skip)
-    local TITLE = "YQANTG"
-    local SUBTITLE = "Yqantg Library V" .. tostring(self.Version)
-    local STEPS = { "igniting crimson flash", "condensing cursed blood", "building interface", "syncing assets", "ready" }
-    local LOAD = 2.1                                  -- seconds of the loading phase
-    local CY = -64                                    -- emblem centre (offset from middle of stage)
-    -- palette "Blackflash Crimson": blood red + bright rose over black / white (light and dark shades)
-    local CA, CB = Color3.fromRGB(222, 24, 52), Color3.fromRGB(255, 92, 104)           -- blood crimson, bright rose
-    local ICE = Color3.fromRGB(255, 208, 212)                                           -- light tint
-    local DEEP, BLK = Color3.fromRGB(72, 0, 14), Color3.fromRGB(7, 1, 3)               -- wine, near-black
-    local FINAL_STRIKE = false                       -- true = bring back the big bolts / shake before the slash
-    local function pick() return math.random() < 0.5 and CA or CB end
+    -- ===== LUXE REVEAL ======================================================================
+    -- black stage -> a soft glow breathes in -> the wordmark rises in with one slow light sweep ->
+    -- a hairline draws itself under it -> version line -> everything dissolves into the game.
+    -- Colours follow the active theme.  ~2.6 s.  Tap / click / key (after 0.4 s) = skip.
+    local TITLE = "Y Q A N T G"
+    local SUB   = "L I B R A R Y   ·   V " .. tostring(self.Version)
 
-    local cam = workspace.CurrentCamera
-    local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
-    local k = math.clamp(math.min(vp.X / 520, vp.Y / 520), 0.6, 1.15)   -- fit phones
-    local SW, SH = vp.X / k, vp.Y / k                                    -- stage size in virtual px
-
-    local root, conn, skipConn
     local alive, skip = true, false
+    local root, skipConn, sweepConn
 
-    -- ===== intro sound (shatter / crack / boom / slash) ==========================================
-    local IS = {}
-    for k, v in pairs(self.IntroSounds or {}) do IS[k] = v end
-    -- every id is test-loaded once in the background; a dead id falls back to the Click sound (or goes silent)
-    local probed = {}
-    local function probe(id)
-        if probed[id] ~= nil then return probed[id] end
-        local ok, good = pcall(function()
-            local sd = create("Sound", { SoundId = id, Volume = 0, Parent = g })
-            local t1 = os.clock()
-            while alive and not sd.IsLoaded and os.clock() - t1 < 1.5 do task.wait(0.05) end
-            local r = sd.IsLoaded and sd.TimeLength > 0
-            sd:Destroy()
-            return r
-        end)
-        probed[id] = (ok and good) and true or false
-        return probed[id]
-    end
-    task.spawn(function()
-        for key, id in pairs(IS) do
-            if id and not probe(id) then
-                local fb = self.SoundIds and self.SoundIds.Click
-                IS[key] = (fb and probe(fb)) and fb or false
-            end
-        end
-    end)
-    local function sfx(key, vol, speed, life)
-        if not self.SoundEnabled then return end
-        local id = IS[key]
-        if not id then return end
-        local s = create("Sound", { SoundId = id, Volume = (vol or 1) * (self.SoundVolume or 1), PlaybackSpeed = speed or 1, Parent = g })
-        pcall(function() s:Play() end)
-        task.delay(life or 3, function() s:Destroy() end)
-    end
-    local function shatter(n, spread, vol)      -- a burst of glass shards: lots of tiny ticks at random high pitches
-        n = math.min(n, 8)
-        for i = 1, n do
-            task.delay(math.random() * (spread or 0.4), function()
-                if alive then sfx("Shard", (vol or 0.5) * (0.5 + math.random() * 0.5), 1.5 + math.random() * 1.6, 1.2) end
-            end)
-        end
-    end
     local function W(t)                                -- wait that ends early when skipped
         local e = os.clock() + t
         while alive and not skip and os.clock() < e do task.wait() end
     end
 
     local function body()
+        local bgC, ac, hi, sub = resolve("Bg"), resolve("Accent"), resolve("Glow1"), resolve("SubText")
+        local cam = workspace.CurrentCamera
+        local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+
         root = create("Frame", {
-            Name = "YqantgIntro", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+            Name = "YqantgIntro", Size = UDim2.fromScale(1, 1), BackgroundColor3 = bgC, BackgroundTransparency = 0,
             BorderSizePixel = 0, Active = true, ZIndex = 200, Parent = g,
         })
         local t0 = os.clock()
         skipConn = UserInputService.InputBegan:Connect(function(i)
-            if os.clock() - t0 < 1.0 then return end
+            if os.clock() - t0 < 0.4 then return end
             local t = i.UserInputType
             if t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Keyboard then skip = true end
         end)
 
-        ------------------------------------------------------------ curtain (two halves, tilted so the cut is a diagonal slash)
-        local curtain = create("Frame", {
-            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromScale(2.4, 2.4),
-            BackgroundTransparency = 1, Rotation = -9, ZIndex = 200, Parent = root,
-        })
-        local function half(top)
-            local f = create("Frame", {
-                Position = UDim2.fromScale(0, top and 0 or .5), Size = UDim2.fromScale(1, .5), BackgroundColor3 = WHITE,
-                BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 200, Parent = curtain,
-            })
-            create("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(7, 1, 3), Color3.fromRGB(32, 2, 10)), Rotation = top and 90 or -90, Parent = f })
-            return f
-        end
-        local topH, botH = half(true), half(false)
-        -- bright blade edge on the cut side of each half: top = electric blue, bottom = ice blue
-        local edges = {}
-        for i, h in ipairs({ topH, botH }) do
-            local isTop = i == 1
-            local ed = create("Frame", {
-                AnchorPoint = Vector2.new(0, isTop and 1 or 0), Position = UDim2.fromScale(0, isTop and 1 or 0), Size = UDim2.new(1, 0, 0, 3),
-                BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 202, Parent = h,
-            })
-            local st = create("UIStroke", { Thickness = 4, Color = isTop and CA or CB, Transparency = 1, Parent = ed })
-            edges[i] = { ed = ed, st = st }
-        end
-        tween(topH, 0.25, { BackgroundTransparency = 0 }, Enum.EasingStyle.Quad)
-        tween(botH, 0.25, { BackgroundTransparency = 0 }, Enum.EasingStyle.Quad)
-
-        local content = create("CanvasGroup", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, GroupTransparency = 0, ZIndex = 201, Parent = root })
+        -- zero-size stage in the middle of the screen: everything is laid out around it and scaled together
         local stage = create("Frame", {
-            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromScale(1 / k, 1 / k),
-            BackgroundTransparency = 1, Parent = content,
+            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(0, 0),
+            BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 201, Parent = root,
         })
-        create("UIScale", { Scale = k, Parent = stage })
+        create("UIScale", { Scale = math.clamp(vp.X / 720, 0.65, 1.2), Parent = stage })
 
-        local function px(x, y) return UDim2.new(.5, x, .5, y) end
-        local function layer(z)
-            return create("Frame", {
-                AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.new(1, 1400, 1, 1400),
-                BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = z, Parent = stage,
-            })
-        end
+        local glow = create("ImageLabel", {
+            BackgroundTransparency = 1, Image = SHADOW_IMG, ImageColor3 = ac, ImageTransparency = 1,
+            ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(49, 49, 450, 450),
+            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(0, 8), Size = UDim2.fromOffset(380, 120), ZIndex = 202, Parent = stage,
+        })
 
-        ------------------------------------------------------------ vignette (blue-black edges, pulses with the impacts)
-        local vig = {}
-        for _, e in ipairs({ { 0, 0, 1, .34, 90 }, { 0, .66, 1, .34, -90 }, { 0, 0, .26, 1, 0 }, { .74, 0, .26, 1, 180 } }) do
-            local f = create("Frame", {
-                Position = UDim2.fromScale(e[1], e[2]), Size = UDim2.fromScale(e[3], e[4]), BackgroundColor3 = DEEP,
-                BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 3, Parent = stage,
-            })
-            create("UIGradient", { Rotation = e[5], Transparency = NumberSequence.new(0.05, 1), Parent = f })
-            vig[#vig + 1] = f
-        end
-        local vigA, vigTarget = 1, 1
+        local title = create("TextLabel", {
+            BackgroundTransparency = 1, AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(0, 4), Size = UDim2.fromOffset(460, 50),
+            Text = TITLE, TextSize = 34, Font = Enum.Font.GothamMedium, TextColor3 = WHITE, TextTransparency = 1, ZIndex = 204, Parent = stage,
+        })
+        local tg = create("UIGradient", {
+            Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, ac), ColorSequenceKeypoint.new(0.4, ac), ColorSequenceKeypoint.new(0.5, hi),
+                ColorSequenceKeypoint.new(0.6, ac), ColorSequenceKeypoint.new(1, ac),
+            }),
+            Offset = Vector2.new(-1, 0), Parent = title,
+        })
 
-        ------------------------------------------------------------ embers (rising blue specks)
-        local embers = {}
-        for i = 1, UserInputService.TouchEnabled and 22 or 40 do
-            local sz = math.random() < 0.25 and 3 or 2
-            local f = create("Frame", {
-                AnchorPoint = Vector2.new(.5, .5), Size = UDim2.fromOffset(sz, sz), BackgroundColor3 = (math.random() < 0.3) and WHITE or pick(),
-                BorderSizePixel = 0, BackgroundTransparency = 1, ZIndex = 2, Parent = stage,
-            })
-            embers[i] = { f = f, x = math.random(), y = math.random(), v = 0.03 + math.random() * 0.09, tw = 1 + math.random() * 3, ph = math.random() * 6.28, al = 0.3 + math.random() * 0.5, sway = math.random() * 0.02 }
-        end
-        local embersOn = false
-
-        ------------------------------------------------------------ flash layer + helpers
-        local flashF = layer(15)
-        local function flash(col, a, dur)
-            flashF.BackgroundColor3 = col; flashF.BackgroundTransparency = a
-            tween(flashF, dur, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
-        end
-        local shakeAmp = 0
-        local function shake(a) shakeAmp = math.max(shakeAmp, a) end
-
-        local function seg(x0, y0, x1, y1, thick, col, tr, z)
-            local dx, dy = x1 - x0, y1 - y0
-            return create("Frame", {
-                AnchorPoint = Vector2.new(.5, .5), Position = px((x0 + x1) / 2, (y0 + y1) / 2),
-                Size = UDim2.fromOffset(math.sqrt(dx * dx + dy * dy) + thick * 0.6, thick), Rotation = math.deg(math.atan2(dy, dx)),
-                BackgroundColor3 = col, BackgroundTransparency = tr, BorderSizePixel = 0, ZIndex = z, Parent = stage,
-            })
-        end
-
-        -- one black lightning bolt (blue glow underneath, black core on top)
-        local function bolt(ang, len, big, ox, oy)
-            local gc = pick()
-            local dirx, diry = math.cos(ang), math.sin(ang)
-            local nx, ny = -diry, dirx
-            local n = big and 9 or 6
-            local pts = { { ox, oy } }
-            for i = 1, n do
-                local d = len * i / n
-                local off = (math.random() - 0.5) * (big and 78 or 46) * (i < n and 1 or 0.4)
-                pts[#pts + 1] = { ox + dirx * d + nx * off, oy + diry * d + ny * off }
-            end
-            local list = {}
-            for i = 1, #pts - 1 do
-                local a, b = pts[i], pts[i + 1]
-                list[i] = {
-                    seg(a[1], a[2], b[1], b[2], big and 12 or 7, gc, 1, 20),
-                    seg(a[1], a[2], b[1], b[2], big and 4.5 or 2.6, BLK, 1, 21),
-                }
-                -- short side branch every few segments
-                if big and i % 3 == 2 then
-                    local ba = ang + (math.random() < 0.5 and -1 or 1) * (0.5 + math.random() * 0.5)
-                    local bl = len * (0.12 + math.random() * 0.12)
-                    local ex, ey = b[1] + math.cos(ba) * bl, b[2] + math.sin(ba) * bl
-                    list[#list + 1] = { seg(b[1], b[2], ex, ey, 7, gc, 1, 20), seg(b[1], b[2], ex, ey, 2.4, BLK, 1, 21) }
-                end
-            end
-            task.spawn(function()
-                for i, s in ipairs(list) do
-                    s[1].BackgroundTransparency = 0.4; s[2].BackgroundTransparency = 0
-                    if i % 2 == 0 then task.wait() end
-                end
-                for f = 1, 3 do
-                    task.wait(0.04)
-                    for _, s in ipairs(list) do s[1].BackgroundTransparency = (f % 2 == 1) and 0.85 or 0.3 end
-                end
-                task.wait(0.06)
-                for _, s in ipairs(list) do
-                    tween(s[1], 0.32, { BackgroundTransparency = 1 }); tween(s[2], 0.32, { BackgroundTransparency = 1 })
-                end
-                task.wait(0.36)
-                for _, s in ipairs(list) do s[1]:Destroy(); s[2]:Destroy() end
-            end)
-        end
-        local function bolts(n, big, ox, oy, reach)
-            local base = math.random() * 6.283
-            for i = 1, n do
-                local a = base + (i / n) * 6.283 + (math.random() - 0.5) * 0.5
-                bolt(a, (reach or 220) * (0.65 + math.random() * 0.6), big, ox or 0, oy or CY)
-            end
-        end
-
-        -- sparks
-        local sparks = {}
-        local function sparkBurst(n, spd, ox, oy)
-            for _ = 1, n do
-                local a, v = math.random() * 6.283, spd * (0.25 + math.random() * 0.95)
-                local sz = math.random(2, 5)
-                local f = create("Frame", {
-                    AnchorPoint = Vector2.new(.5, .5), Size = UDim2.fromOffset(sz * (math.random() < .5 and 1 or 3), sz), Rotation = math.deg(a),
-                    BackgroundColor3 = (math.random() < 0.35) and WHITE or pick(), BorderSizePixel = 0, ZIndex = 25, Parent = stage,
-                })
-                local life = 0.45 + math.random() * 0.7
-                sparks[#sparks + 1] = { f = f, x = ox or 0, y = oy or CY, vx = math.cos(a) * v, vy = math.sin(a) * v, life = life, max = life }
-            end
-        end
-
-        local function speedLines(n)
-            for _ = 1, n do
-                local y = (math.random() - .5) * SH
-                local d = 0.26 + math.random() * 0.2
-                local f = create("Frame", {
-                    AnchorPoint = Vector2.new(.5, .5), Position = px(SW * 0.7, y), Size = UDim2.fromOffset(math.random(180, 460), math.random() < .3 and 3 or 1.5),
-                    BackgroundColor3 = (math.random() < 0.4) and WHITE or pick(), BackgroundTransparency = 0.15, BorderSizePixel = 0, ZIndex = 12, Parent = stage,
-                })
-                tween(f, d, { Position = px(-SW * 0.7, y) }, Enum.EasingStyle.Quad)
-                tween(f, d, { BackgroundTransparency = 1 }, Enum.EasingStyle.Linear)
-                task.delay(d + 0.05, function() f:Destroy() end)
-            end
-        end
-
-        local function shock(col, thick, d, y)
-            local w = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = px(0, y or CY), Size = UDim2.fromOffset(40, 40), BackgroundTransparency = 1, ZIndex = 18, Parent = stage })
-            corner(w, 500)
-            local ws = create("UIStroke", { Thickness = thick, Color = col, Parent = w })
-            tween(w, d, { Size = UDim2.fromOffset(1400, 1400) }, Enum.EasingStyle.Quint)
-            tween(ws, d, { Transparency = 1, Thickness = 0.5 })
-            task.delay(d + 0.05, function() w:Destroy() end)
-        end
-
-        ------------------------------------------------------------ horizon line (a thin blue cut through the void)
         local line = create("Frame", {
-            AnchorPoint = Vector2.new(.5, .5), Position = px(0, CY), Size = UDim2.fromOffset(0, 1), BackgroundColor3 = CA,
-            BorderSizePixel = 0, ZIndex = 4, Parent = stage,
+            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(0, 32), Size = UDim2.fromOffset(0, 1),
+            BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 204, Parent = stage,
         })
-        create("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.2), NumberSequenceKeypoint.new(1, 1) }), Parent = line })
-
-        ------------------------------------------------------------ corner brackets
-        local brackets = {}
-        for _, c in ipairs({ { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }) do
-            local ax, ay = c[1], c[2]
-            local sx, sy = ax == 0 and 1 or -1, ay == 0 and 1 or -1
-            for _, sz in ipairs({ UDim2.fromOffset(26, 2), UDim2.fromOffset(2, 26) }) do
-                brackets[#brackets + 1] = create("Frame", {
-                    AnchorPoint = Vector2.new(ax, ay), Position = UDim2.new(ax, sx * 18, ay, sy * 18), Size = sz,
-                    BackgroundColor3 = CA, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 5, Parent = stage,
-                })
-            end
-        end
-
-        ------------------------------------------------------------ ember dot (the spark before the first strike)
-        local ember = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = px(0, CY), Size = UDim2.fromOffset(4, 4), BackgroundColor3 = CA, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 6, Parent = stage })
-        corner(ember, 5)
-        local emberGlow = create("UIStroke", { Thickness = 6, Color = CA, Transparency = 1, Parent = ember })
-
-        ------------------------------------------------------------ emblem core (ticks + progress ring + disc)
-        local core = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = px(0, CY), Size = UDim2.fromOffset(200, 200), BackgroundTransparency = 1, ZIndex = 10, Parent = stage })
-        local coreS = create("UIScale", { Scale = 0, Parent = core })
-        local ticks = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(176, 176), BackgroundTransparency = 1, ZIndex = 2, Parent = core })
-        local NT = 72
-        for i = 0, NT - 1 do
-            local a = (i / NT) * math.pi * 2
-            local major = i % 6 == 0
-            create("Frame", {
-                AnchorPoint = Vector2.new(.5, .5), Size = UDim2.fromOffset(major and 2 or 1, major and 10 or 4),
-                Position = UDim2.new(.5, math.cos(a) * 86, .5, math.sin(a) * 86), Rotation = math.deg(a) - 90,
-                BackgroundColor3 = major and ((i % 12 == 0) and CB or CA) or WHITE, BackgroundTransparency = major and 0.1 or 0.7, BorderSizePixel = 0, ZIndex = 2, Parent = ticks,
-            })
-        end
-        local ringBox = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(136, 136), BackgroundTransparency = 1, ZIndex = 3, Parent = core })
-        local track = create("Frame", { Position = UDim2.fromOffset(6, 6), Size = UDim2.fromOffset(124, 124), BackgroundTransparency = 1, Parent = ringBox })
-        corner(track, 500)
-        create("UIStroke", { Thickness = 2, Color = CA, Transparency = 0.82, Parent = track })
-        local stepSeq = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.499, 0), NumberSequenceKeypoint.new(0.5, 1), NumberSequenceKeypoint.new(1, 1) })
-        local function ringHalf(isRight)
-            local clip = create("Frame", { Position = UDim2.fromOffset(isRight and 68 or 0, 0), Size = UDim2.fromOffset(68, 136), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 3, Parent = ringBox })
-            local c = create("Frame", { Position = UDim2.fromOffset(isRight and -62 or 6, 6), Size = UDim2.fromOffset(124, 124), BackgroundTransparency = 1, Parent = clip })
-            corner(c, 500)
-            local st = create("UIStroke", { Thickness = 3, Color = CA, Parent = c })
-            return create("UIGradient", { Transparency = stepSeq, Rotation = isRight and 0 or 180, Parent = st })
-        end
-        local gRight, gLeft = ringHalf(true), ringHalf(false)
-        local headDot = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(.5, 0, .5, -62), Size = UDim2.fromOffset(9, 9), BackgroundColor3 = WHITE, BorderSizePixel = 0, BackgroundTransparency = 1, ZIndex = 6, Parent = ringBox })
-        corner(headDot, 5)
-        create("UIStroke", { Thickness = 3, Color = CA, Transparency = 0.4, Parent = headDot })
-        local function setProgress(p)
-            local th = math.clamp(p, 0, 1) * 360
-            gRight.Rotation = math.min(th, 180)
-            gLeft.Rotation = math.max(th, 180)
-            local r = math.rad(th)
-            headDot.Position = UDim2.new(.5, math.sin(r) * 62, .5, -math.cos(r) * 62)
-            headDot.BackgroundTransparency = p > 0.003 and 0 or 1
-        end
-        setProgress(0)
-        local disc = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(94, 94), BackgroundColor3 = BLK, BorderSizePixel = 0, ZIndex = 4, Parent = core })
-        corner(disc, 47)
-        create("UIStroke", { Thickness = 2, Color = CA, Transparency = 0.15, Parent = disc })
-        local discLetter = create("TextLabel", {
-            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
-            Text = TITLE:sub(1, 1), TextSize = 46, Font = Enum.Font.GothamBlack, TextColor3 = WHITE, ZIndex = 5, Parent = disc,
-        })
-        local discGhost = create("TextLabel", {
-            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(.5, 2, .5, 2), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
-            Text = TITLE:sub(1, 1), TextSize = 46, Font = Enum.Font.GothamBlack, TextColor3 = CB, ZIndex = 4, Parent = disc,
-        })
-        local pulse = TweenService:Create(disc, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Size = UDim2.fromOffset(101, 101) })
-
-        ------------------------------------------------------------ title (stamped in on impact, blue ghost for the glitch)
-        local tHolder = create("Frame", {
-            AnchorPoint = Vector2.new(.5, 0), Position = px(0, 52), Size = UDim2.fromOffset(0, 40), AutomaticSize = Enum.AutomaticSize.X,
-            BackgroundTransparency = 1, ZIndex = 12, Parent = stage,
-        })
-        create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 5), HorizontalAlignment = Enum.HorizontalAlignment.Center, Parent = tHolder })
-        local letters = {}
-        local li = 0
-        for _, cp in utf8.codes(TITLE) do
-            li = li + 1
-            local ch = utf8.char(cp)
-            local w = 22
-            pcall(function() w = math.ceil(TextService:GetTextSize(ch, 32, Enum.Font.GothamBlack, Vector2.new(1000, 100)).X) + 2 end)
-            local slot = create("Frame", { LayoutOrder = li, Size = UDim2.fromOffset(w, 40), BackgroundTransparency = 1, Parent = tHolder })
-            local sc = create("UIScale", { Scale = 3, Parent = slot })
-            local gh = create("TextLabel", { Position = UDim2.fromOffset(2, 2), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = ch, TextSize = 32, Font = Enum.Font.GothamBlack, TextColor3 = CB, TextTransparency = 1, ZIndex = 12, Parent = slot })
-            local lb = create("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = ch, TextSize = 32, Font = Enum.Font.GothamBlack, TextColor3 = WHITE, TextTransparency = 1, ZIndex = 13, Parent = slot })
-            letters[li] = { lb = lb, gh = gh, sc = sc }
-        end
-        local sub = create("TextLabel", {
-            AnchorPoint = Vector2.new(.5, 0), Position = px(0, 100), Size = UDim2.fromOffset(460, 14), BackgroundTransparency = 1, Text = SUBTITLE,
-            TextSize = 10, Font = Enum.Font.GothamBold, TextColor3 = Color3.fromRGB(255, 112, 124), TextTransparency = 1, ZIndex = 12, Parent = stage,
-        })
-        local stepL = create("TextLabel", {
-            AnchorPoint = Vector2.new(.5, 0), Position = px(0, 126), Size = UDim2.fromOffset(320, 14), BackgroundTransparency = 1, Text = "",
-            TextSize = 11, Font = Enum.Font.Code, TextColor3 = Color3.fromRGB(255, 206, 212), ZIndex = 12, Parent = stage,
-        })
-        local barBg = create("Frame", { AnchorPoint = Vector2.new(.5, 0), Position = px(0, 150), Size = UDim2.fromOffset(240, 3), BackgroundColor3 = CA, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 12, Parent = stage })
-        local barFill = create("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 13, Parent = barBg })
-        create("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, CA), ColorSequenceKeypoint.new(0.55, CB), ColorSequenceKeypoint.new(1, WHITE) }), Parent = barFill })
-        local barHead = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(1, 0, .5, 0), Size = UDim2.fromOffset(9, 9), Rotation = 45, BackgroundColor3 = WHITE, BorderSizePixel = 0, BackgroundTransparency = 1, ZIndex = 14, Parent = barFill })
-        create("UIStroke", { Thickness = 2, Color = CA, Parent = barHead })
-        local pct = create("TextLabel", {
-            AnchorPoint = Vector2.new(.5, 0), Position = px(0, 160), Size = UDim2.fromOffset(240, 14), BackgroundTransparency = 1, Text = "0%",
-            TextSize = 11, Font = Enum.Font.GothamBold, TextColor3 = Color3.fromRGB(255, 112, 124), TextTransparency = 1, ZIndex = 12, Parent = stage,
-        })
-        local skipL = create("TextLabel", {
-            AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, 1, -16), Size = UDim2.fromOffset(200, 12), BackgroundTransparency = 1,
-            Text = "TAP TO SKIP", TextSize = 9, Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextTransparency = 1, ZIndex = 12, Parent = stage,
+        create("UIGradient", {
+            Color = ColorSequence.new(ac),
+            Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.25, 0.15),
+                NumberSequenceKeypoint.new(0.75, 0.15), NumberSequenceKeypoint.new(1, 1),
+            }), Parent = line,
         })
 
-        ------------------------------------------------------------ per-frame animation
-        local exiting, impacted = false, false
-        local glitch = 0
-        conn = RunService.Heartbeat:Connect(function(dt)
-            local t = os.clock() - t0
-            ticks.Rotation = t * 16
-            -- screen shake
-            if shakeAmp > 0.15 then
-                stage.Position = UDim2.new(.5, (math.random() - .5) * 2 * shakeAmp, .5, (math.random() - .5) * 2 * shakeAmp)
-                shakeAmp = shakeAmp - shakeAmp * math.min(1, dt * 9)
-            elseif shakeAmp > 0 then
-                shakeAmp = 0; stage.Position = UDim2.fromScale(.5, .5)
-            end
-            -- vignette pulse
-            vigA = vigA + (vigTarget - vigA) * math.min(1, dt * 5)
-            local vp2 = vigA + (impacted and (0.07 * math.sin(t * 5.5)) or 0)
-            for _, f in ipairs(vig) do f.BackgroundTransparency = math.clamp(vp2, 0, 1) end
-            -- embers
-            for _, p in ipairs(embers) do
-                p.y = p.y - p.v * dt
-                if p.y < -0.02 then p.y = 1.02; p.x = math.random() end
-                p.f.Position = UDim2.fromScale(p.x + math.sin(t * 1.3 + p.ph) * p.sway, p.y)
-                if embersOn and not exiting then p.f.BackgroundTransparency = 1 - p.al * (0.5 + 0.5 * math.sin(t * p.tw + p.ph)) end
-            end
-            -- sparks
-            for i = #sparks, 1, -1 do
-                local s = sparks[i]
-                s.life = s.life - dt
-                if s.life <= 0 then
-                    s.f:Destroy(); table.remove(sparks, i)
-                else
-                    s.x = s.x + s.vx * dt; s.y = s.y + s.vy * dt
-                    local drag = math.max(0, 1 - 3.2 * dt)
-                    s.vx = s.vx * drag; s.vy = s.vy * drag + 90 * dt
-                    s.f.Position = px(s.x, s.y)
-                    s.f.BackgroundTransparency = 1 - math.clamp(s.life / (s.max * 0.6), 0, 1)
-                end
-            end
-            -- chromatic glitch on the title / emblem letter
-            if impacted and not exiting then
-                if math.random() < 0.05 then glitch = (math.random() < 0.5 and -1 or 1) * math.random(3, 7) end
-                glitch = glitch * (1 - math.min(1, dt * 14))
-                local gx = 2 + glitch
-                for _, L in ipairs(letters) do L.gh.Position = UDim2.fromOffset(gx, 2) end
-                discGhost.Position = UDim2.new(.5, gx, .5, 2)
-            end
+        local subL = create("TextLabel", {
+            BackgroundTransparency = 1, AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(0, 54), Size = UDim2.fromOffset(460, 14),
+            Text = SUB, TextSize = 10, Font = Enum.Font.GothamMedium, TextColor3 = sub, TextTransparency = 1, ZIndex = 204, Parent = stage,
+        })
+
+        ------------------------------------------------------------ reveal
+        tween(glow, 1.4, { ImageTransparency = 0.88 }, Enum.EasingStyle.Quad)
+        W(0.15)
+        tween(title, 1.0, { TextTransparency = 0, Position = UDim2.fromOffset(0, -6) }, Enum.EasingStyle.Quint)
+        local sweepStart = os.clock() + 0.5
+        sweepConn = RunService.Heartbeat:Connect(function()
+            local a = math.clamp((os.clock() - sweepStart) / 1.4, 0, 1)
+            tg.Offset = Vector2.new(-1 + 2 * a, 0)
         end)
+        W(0.35)
+        tween(line, 1.1, { Size = UDim2.fromOffset(280, 1) }, Enum.EasingStyle.Quart)
+        W(0.45)
+        tween(subL, 0.8, { TextTransparency = 0.15 }, Enum.EasingStyle.Quad)
+        pcall(function() self:_sfx("Open") end)
+        W(1.0)
 
-        ------------------------------------------------------------ PHASE 0: the void
-        vigTarget = 0.82
-        tween(line, 1.0, { Size = UDim2.fromOffset(math.max(SW * 0.8, 420), 1) }, Enum.EasingStyle.Quint)
-        for _, b in ipairs(brackets) do tween(b, 0.7, { BackgroundTransparency = 0.45 }, Enum.EasingStyle.Quad) end
-        tween(skipL, 0.6, { TextTransparency = 0.65 }, Enum.EasingStyle.Quad)
-        W(0.25)
-        embersOn = true
-        tween(ember, 0.45, { BackgroundTransparency = 0, Size = UDim2.fromOffset(9, 9) }, Enum.EasingStyle.Quint)
-        tween(emberGlow, 0.45, { Transparency = 0.45 }, Enum.EasingStyle.Quad)
-        W(0.5)
-
-        ------------------------------------------------------------ PHASE 1: three strikes (each one bigger)
-        local function strike(n)
-            if skip then return end
-            flash(CA, n == 1 and 0.6 or 0.42, 0.34)
-            sfx("Crack", n == 1 and 0.7 or 1, n == 1 and 1.2 or 0.9)
-            shatter(n == 1 and 4 or 8, 0.25, 0.35)
-            shake(n == 1 and 6 or 11)
-            bolts(n == 1 and 4 or 6, false, 0, CY, n == 1 and 170 or 230)
-            sparkBurst(n == 1 and 10 or 18, 260, 0, CY)
-            vigTarget = n == 1 and 0.62 or 0.5
-            tween(ember, 0.25, { Size = UDim2.fromOffset(9 + n * 5, 9 + n * 5) }, Enum.EasingStyle.Back)
-        end
-        strike(1); W(0.38)
-        strike(2); W(0.3)
-
-        ------------------------------------------------------------ PHASE 2: IMPACT (title stamped in)
-        if not skip then
-            impacted = true
-            vigTarget = 0.34
-            flash(WHITE, 0.04, 0.12)
-            task.delay(0.12, function() flash(CA, 0.3, 0.6) end)
-            sfx("Impact", 1.4, 0.85, 4)
-            sfx("Crack", 1, 0.7)
-            shatter(26, 0.55, 0.6)
-            shake(26)
-            bolts(13, true, 0, CY, math.max(SW, SH) * 0.5)
-            sparkBurst(54, 520, 0, CY)
-            speedLines(16)
-            shock(WHITE, 5, 0.55)
-            task.delay(0.07, function() shock(CA, 9, 0.8) end)
-            tween(ember, 0.15, { BackgroundTransparency = 1, Size = UDim2.fromOffset(2, 2) }, Enum.EasingStyle.Quad)
-            tween(emberGlow, 0.15, { Transparency = 1 })
-            coreS.Scale = 2.8
-            tween(coreS, 0.45, { Scale = 1 }, Enum.EasingStyle.Quint)
-            pulse:Play()
-            for i, L in ipairs(letters) do
-                task.delay((i - 1) * 0.03, function()
-                    tween(L.sc, 0.36, { Scale = 1 }, Enum.EasingStyle.Quint)
-                    tween(L.lb, 0.18, { TextTransparency = 0 })
-                    tween(L.gh, 0.18, { TextTransparency = 0.3 })
-                end)
-            end
-            W(0.5)
-            tween(sub, 0.5, { TextTransparency = 0 }, Enum.EasingStyle.Quad)
-            tween(barBg, 0.4, { BackgroundTransparency = 0.82 }, Enum.EasingStyle.Quad)
-            tween(pct, 0.4, { TextTransparency = 0 }, Enum.EasingStyle.Quad)
-            barHead.BackgroundTransparency = 0
-            for i, L in ipairs(letters) do                -- one blue-white shimmer wave
-                task.delay((i - 1) * 0.06, function()
-                    if not alive then return end
-                    tween(L.lb, 0.14, { Position = UDim2.fromOffset(0, -5), TextColor3 = CB }, Enum.EasingStyle.Quad)
-                    task.wait(0.14)
-                    if not alive then return end
-                    tween(L.lb, 0.3, { Position = UDim2.fromOffset(0, 0), TextColor3 = WHITE }, Enum.EasingStyle.Back)
-                end)
-            end
-        end
-
-        ------------------------------------------------------------ PHASE 3: loading (+ ambient mini strikes)
-        task.spawn(function()
-            while alive and not exiting and not skip do
-                W(0.45 + math.random() * 0.55)
-                if alive and not exiting and not skip and impacted then
-                    bolts(2, false, 0, CY, 150)
-                    sfx("Crack", 0.35, 1.3 + math.random() * 0.5)
-                    shatter(2, 0.15, 0.25)
-                    shake(3)
-                    sparkBurst(5, 160, 0, CY)
-                end
-            end
-        end)
-        local lastStep, start = 0, os.clock()
-        local function ease(a) return a < 0.5 and 4 * a * a * a or 1 - (-2 * a + 2) ^ 3 / 2 end
-        while not skip do
-            local a = math.clamp((os.clock() - start) / LOAD, 0, 1)
-            local e = ease(a)
-            setProgress(e)
-            barFill.Size = UDim2.fromScale(e, 1)
-            pct.Text = math.floor(e * 100) .. "%"
-            local idx = math.clamp(math.floor(a * #STEPS) + 1, 1, #STEPS)
-            if idx ~= lastStep then
-                lastStep = idx
-                local str = "$ " .. STEPS[idx]
-                stepL.Text = str
-                task.spawn(function()
-                    stepL.MaxVisibleGraphemes = 0
-                    for n = 1, #str do
-                        if lastStep ~= idx then return end
-                        stepL.MaxVisibleGraphemes = n
-                        task.wait(0.018)
-                    end
-                end)
-            end
-            if a >= 1 then break end
-            RunService.Heartbeat:Wait()
-        end
-        setProgress(1); barFill.Size = UDim2.fromScale(1, 1); pct.Text = "100%"
-        W(0.2)
-
-        ------------------------------------------------------------ PHASE 4: final strike -> diagonal slash -> curtain splits
-        exiting = true
-        pulse:Cancel()
-        if FINAL_STRIKE then
-            flash(CA, 0.15, 0.4)
-            task.delay(0.05, function() flash(WHITE, 0.2, 0.25) end)
-            sfx("Impact", 1.5, 0.75, 4)
-            sfx("Crack", 1, 0.8)
-            shatter(32, 0.7, 0.65)
-            shake(22)
-            bolts(14, true, 0, CY, math.max(SW, SH) * 0.55)
-            sparkBurst(60, 600, 0, CY)
-            speedLines(12)
-            shock(CA, 8, 0.7)
-            tween(coreS, 0.4, { Scale = 1.5 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-            task.wait(0.2)
-        else
-            -- straight to the cut: the scene just dims and the blade comes through (as in the reference clip)
-            tween(coreS, 0.16, { Scale = 1.15 }, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-            W(0.1)
-        end
-
-        local seam = create("Frame", {
-            AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.new(0, 0, 0, 5),
-            BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 203, Parent = curtain,
-        })
-        local seamGlow = create("UIStroke", { Thickness = 5, Color = CA, Transparency = 0.2, Parent = seam })
-        create("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, CA), ColorSequenceKeypoint.new(0.5, WHITE), ColorSequenceKeypoint.new(1, CB) }), Parent = seam })
-        sfx("Slash", 1.2, 0.9)
-        shatter(14, 0.5, 0.5)
-        tween(seam, 0.22, { Size = UDim2.new(1, 0, 0, 5) }, Enum.EasingStyle.Quint)
-        for _, e in ipairs(edges) do e.ed.BackgroundTransparency = 0; e.st.Transparency = 0.15 end
-        tween(content, 0.42, { GroupTransparency = 1 }, Enum.EasingStyle.Quad)
+        ------------------------------------------------------------ dissolve
+        tween(title, 0.5, { TextTransparency = 1, Position = UDim2.fromOffset(0, -14) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+        tween(line, 0.5, { Size = UDim2.fromOffset(0, 1) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+        tween(subL, 0.4, { TextTransparency = 1 }, Enum.EasingStyle.Quad)
+        tween(glow, 0.5, { ImageTransparency = 1 }, Enum.EasingStyle.Quad)
         task.wait(0.3)
-        tween(topH, 0.7, { Position = UDim2.fromScale(0, -0.55) }, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
-        tween(botH, 0.7, { Position = UDim2.fromScale(0, 1.05) }, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
-        tween(seam, 0.55, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
-        tween(seamGlow, 0.55, { Transparency = 1 }, Enum.EasingStyle.Quad)
-        task.delay(0.35, function()
-            for _, e in ipairs(edges) do tween(e.ed, 0.3, { BackgroundTransparency = 1 }); tween(e.st, 0.3, { Transparency = 1 }) end
-        end)
-        task.wait(0.72)
+        tween(root, 0.55, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
+        task.wait(0.58)
     end
 
     pcall(body)                                   -- an intro error can never break the library
     alive = false
-    if conn then conn:Disconnect() end
+    if sweepConn then sweepConn:Disconnect() end
     if skipConn then skipConn:Disconnect() end
     if root then root:Destroy() end
     g:Destroy()
