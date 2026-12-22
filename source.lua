@@ -237,7 +237,7 @@ local Yqantg = {
     -- World panel (opt-in). Set Enabled = true BEFORE CreateWindow and the menu becomes a SurfaceGui on a Part
     -- in the 3D world, placed in front of the camera. Everything below is read every frame, so it can be changed live.
     World        = {
-        Enabled       = false,
+        Enabled       = true,
         Distance      = 7,      -- studs in front of the camera
         OffsetX       = 0,      -- studs, right / left of the view centre
         OffsetY       = 0,      -- studs, up / down
