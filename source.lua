@@ -248,6 +248,7 @@ local Yqantg = {
         Smooth        = 0.25,   -- 0..1 how fast the panel catches up with the camera (1 = no lag)
         PixelsPerStud = 110,    -- bigger number = smaller panel in the world
         Resolution    = 1.5,    -- sharper text: the UI is drawn this many times bigger, then scaled back down
+        MorphTime     = 1.3,    -- seconds for the 2D <-> 3D switch (slow on purpose)
     },
     Flags        = {},
     Options      = {},
@@ -702,6 +703,14 @@ function Yqantg:_worldStep(dt)
     if not (part and part.Parent and sg and cam) then return end
     local cfg = self.World
 
+    if self._morph then   -- a 2D <-> 3D switch is playing: it drives the panel until it lands
+        local m = self._morph
+        local raw = math.clamp((os.clock() - m.t0) / m.dur, 0, 1)
+        if raw >= 1 then return self:_morphEnd(m.toWorld) end
+        local e = (raw < 0.5) and (16 * raw ^ 5) or (1 - (-2 * raw + 2) ^ 5 / 2)   -- slow in, slow out
+        return self:_morphApply(m.p0 + (m.p1 - m.p0) * e, e)
+    end
+
     local shown = false
     for _, w in ipairs(self.Windows) do
         if w.Visible or w._busy then shown = true; break end   -- _busy = the open / close animation is still playing
@@ -755,23 +764,99 @@ function Yqantg:_worldHover()
     return self:_worldOn() and self:_worldPointer() ~= nil
 end
 
+-- where the panel must sit to cover the whole screen, dist studs in front of the camera
+function Yqantg:_fillFor(cam, dist)
+    local vp = cam.ViewportSize
+    local hV = 2 * dist * math.tan(math.rad(cam.FieldOfView) / 2)   -- FieldOfView is the vertical angle
+    local wV = hV * vp.X / math.max(vp.Y, 1)
+    return cam.CFrame * CFrame.new(0, 0, -dist) * CFrame.Angles(0, math.pi, 0), Vector3.new(wV, hV, 0.05), vp
+end
+
+-- where the panel sits in the world (same as _worldStep, without the smoothing)
+function Yqantg:_worldTarget(cam, dist, spinDeg)
+    local cfg = self.World
+    local turn = CFrame.Angles(math.rad(cfg.Pitch or 0), math.rad((cfg.Yaw or 0) + (spinDeg or 0)), math.rad(cfg.Roll or 0))
+    return cam.CFrame * CFrame.new(cfg.OffsetX or 0, cfg.OffsetY or 0, -dist) * CFrame.Angles(0, math.pi, 0) * turn
+end
+
+-- one frame of the 2D <-> 3D switch. p: 0 = world panel, 1 = covers the whole screen. e: eased time 0..1
+function Yqantg:_morphApply(p, e)
+    local cam = workspace.CurrentCamera
+    local part, sg = self._worldPart, self._worldGui
+    if not (cam and part and sg) then return end
+    local cfg = self.World
+    local res = cfg.Resolution or 1
+    local ww, wh = self._winW or 600, self._winH or 380
+    local fillCF, fillSize, vp = self:_fillFor(cam, 1.5)
+    local worldCF = self:_worldTarget(cam, cfg.Distance or 4, self._worldYaw or 0)
+    local worldSize = Vector3.new(ww / (cfg.PixelsPerStud or 120), wh / (cfg.PixelsPerStud or 120), 0.05)
+    part.CFrame = worldCF:Lerp(fillCF, p) * CFrame.Angles(0, math.rad(360 * e), 0)   -- one slow turn on the way
+    part.Size = worldSize:Lerp(fillSize, p)
+    local cw, ch = ww * res, wh * res
+    sg.CanvasSize = Vector2.new(math.floor(cw + (vp.X - cw) * p), math.floor(ch + (vp.Y - ch) * p))
+    for _, w in ipairs(self.Windows) do
+        local r = w._root
+        if r then
+            local f = w._fs2dFn and w._fs2dFn() or UDim2.fromOffset(ww, wh)
+            local pos = w._pos2d or UDim2.fromScale(.5, .5)
+            r.Size = UDim2.fromOffset(ww + (f.X.Offset - ww) * p, wh + (f.Y.Offset - wh) * p)
+            r.Position = UDim2.new(.5, pos.X.Offset * p, .5, pos.Y.Offset * p)
+            if w._scaleObj then w._scaleObj.Scale = res + ((w._base2d or 1) - res) * p end
+        end
+    end
+end
+
+-- the switch is done: land on the 3D panel (stays) or on the real 2D screen window (full screen)
+function Yqantg:_morphEnd(toWorld)
+    self._morph = nil
+    self._worldCF = nil
+    local part, sg = self._worldPart, self._worldGui
+    if toWorld then
+        self:_morphApply(0, 1)
+        local res = self.World.Resolution or 1
+        for _, w in ipairs(self.Windows) do if w._scaleObj then w._scaleObj.Scale = res; w._scale = res end end
+    else
+        local gui = self:_ensureGui()
+        for _, w in ipairs(self.Windows) do
+            local r = w._root
+            if r then
+                r.Parent = gui
+                r.Size = w._fs2dFn and w._fs2dFn() or r.Size
+                r.Position = w._pos2d or UDim2.fromScale(.5, .5)
+            end
+            if w._scaleObj then w._scaleObj.Scale = w._base2d or 1; w._scale = w._base2d or 1 end
+            if w._decor then w._decor.Visible = true end
+        end
+        if sg then sg.Enabled = false end
+        if part then part.CanQuery = false end
+        self.World.Enabled = false
+    end
+    self:_syncBlur()
+end
+
 -- switch the whole UI between the 2D screen menu and the 3D world panel (also the Settings toggle)
 function Yqantg:SetWorldMode(on)
     on = on == true
-    self.World.Enabled = on
-    local W, H = self._winW or 600, self._winH or 380
-    local target = on and self:_ensureWorld(W, H) or self:_ensureGui()
-    for _, w in ipairs(self.Windows) do
-        if w._root then
-            w._root.Parent = target
-            w._root.Size = on and UDim2.fromOffset(W, H) or (w._fs2d or w._root.Size)
-        end
-        if w._scaleObj then
-            local s = on and (self.World.Resolution or 1) or (w._base2d or 1)
-            w._scaleObj.Scale = s
-            w._scale = s
-        end
-        if w._decor then w._decor.Visible = not on end
+    if self._morph then self:_morphEnd(self._morph.toWorld) end   -- finish a switch that is still playing
+    local cam = workspace.CurrentCamera
+    if not cam or #self.Windows == 0 then self.World.Enabled = on; return end   -- nothing on screen yet: CreateWindow reads it
+    if on == (self.World.Enabled == true) then return end
+
+    local sg = self:_ensureWorld(self._winW or 600, self._winH or 380)
+    local part = self._worldPart
+    self._worldCF = nil
+    local dur = math.max(self.World.MorphTime or 1.3, 0.05)
+    sg.Enabled = true
+    part.CanQuery = true
+    for _, w in ipairs(self.Windows) do if w._decor then w._decor.Visible = false end end
+    if on then
+        self.World.Enabled = true
+        for _, w in ipairs(self.Windows) do if w._root then w._root.Parent = sg end end
+        self:_morphApply(1, 0)   -- start covering the screen: the same picture as the 2D window
+        self._morph = { toWorld = true, p0 = 1, p1 = 0, t0 = os.clock(), dur = dur }
+    else
+        self.World.Enabled = true   -- stays true until the switch has landed
+        self._morph = { toWorld = false, p0 = 0, p1 = 1, t0 = os.clock(), dur = dur }
     end
     self:_syncBlur()
 end
@@ -5931,7 +6016,14 @@ function Yqantg:CreateWindow(cfg)
         Name = "Window", AnchorPoint = Vector2.new(.5, .5), Position = (FL() and not isWorld() and UDim2.new(.5, 0, .5, (FLOAT_TOP - 8) / 2)) or cfg.Position or UDim2.fromScale(.5, .5),
         Size = fs, BackgroundTransparency = 1, Parent = host,
     })
-    Window._root, Window._fs2d = Root, fs   -- SetWorldMode moves / resizes it
+    Window._root = Root   -- SetWorldMode moves / resizes it between the screen and the world panel
+    Window._pos2d = (FL() and UDim2.new(.5, 0, .5, (FLOAT_TOP - 8) / 2)) or cfg.Position or UDim2.fromScale(.5, .5)
+    Window._fs2dFn = function()   -- 2D size, read at switch time: Float = the whole screen (the screen can change size)
+        if not FL() then return cfg.Size or UDim2.fromOffset(600, 380) end
+        local gs = gui.AbsoluteSize
+        if gs.X < 50 or gs.Y < 50 then local c = workspace.CurrentCamera; gs = c and c.ViewportSize or Vector2.new(800, 450) end
+        return UDim2.fromOffset(math.floor(gs.X) - 16, math.floor(gs.Y) - FLOAT_TOP - 8)
+    end
     local shFar  = softShadow(Root, { offset = 16, spread = 76, transparency = 0.5, z = 0 })
     local shNear = softShadow(Root, { offset = 5, spread = 28, transparency = 0.35, z = 0 })
     local slab2 = create("Frame", { Position = UDim2.fromOffset(8, 13), Size = UDim2.new(1, -16, 1, 0), BorderSizePixel = 0, ZIndex = 1, Parent = Root })
