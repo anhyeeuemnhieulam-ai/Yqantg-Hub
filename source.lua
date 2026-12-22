@@ -238,7 +238,7 @@ local Yqantg = {
     -- in the 3D world, placed in front of the camera. Everything below is read every frame, so it can be changed live.
     World        = {
         Enabled       = true,
-        Distance      = 7,      -- studs in front of the camera
+        Distance      = 4,      -- studs in front of the camera (closer = bigger on screen)
         OffsetX       = 0,      -- studs, right / left of the view centre
         OffsetY       = 0,      -- studs, up / down
         Yaw           = 0,      -- degrees, turn left / right
@@ -246,7 +246,8 @@ local Yqantg = {
         Roll          = 0,      -- degrees, tilt sideways
         Spin          = 0,      -- degrees per second (0 = still)
         Smooth        = 0.25,   -- 0..1 how fast the panel catches up with the camera (1 = no lag)
-        PixelsPerStud = 120,    -- bigger number = smaller panel in the world
+        PixelsPerStud = 110,    -- bigger number = smaller panel in the world
+        Resolution    = 1.5,    -- sharper text: the UI is drawn this many times bigger, then scaled back down
     },
     Flags        = {},
     Options      = {},
@@ -606,14 +607,19 @@ function Yqantg:_lock(key, on)
     self._locks = self._locks or {}
     self._locks[key] = on and true or nil
     local want = self.BlockInput and next(self._locks) ~= nil
-    if want and not self._sinking then
-        self._sinking = true
+    -- world panel: the GUI is a real surface in the world, so clicks / taps / the wheel must reach it.
+    -- There only the right-button camera drag is sunk. (2D keeps the full sink.)
+    local world = self:_worldOn()
+    if want and (not self._sinking or self._sinkWorld ~= world) then
+        if self._sinking then pcall(function() ContextActionService:UnbindAction("YqantgSink") end) end
+        self._sinking, self._sinkWorld = true, world
         pcall(function()
             ContextActionService:BindActionAtPriority("YqantgSink", function()
                 return Enum.ContextActionResult.Sink
             end, false, Enum.ContextActionPriority.High.Value + 100,
-                Enum.UserInputType.Touch, Enum.UserInputType.MouseButton1,
-                Enum.UserInputType.MouseButton2, Enum.UserInputType.MouseWheel)
+                table.unpack(world and { Enum.UserInputType.MouseButton2 } or {
+                    Enum.UserInputType.Touch, Enum.UserInputType.MouseButton1,
+                    Enum.UserInputType.MouseButton2, Enum.UserInputType.MouseWheel }))
         end)
     elseif not want and self._sinking then
         self._sinking = false
@@ -634,8 +640,10 @@ function Yqantg:_ensureWorld(w, h)
     if self._worldGui and self._worldGui.Parent then return self._worldGui end
     local cfg = self.World
     local cam = workspace.CurrentCamera
-    local ppS = cfg.PixelsPerStud or 120
     w, h = math.max(math.floor(w or 600), 100), math.max(math.floor(h or 380), 100)
+    local res = cfg.Resolution or 1
+    local cw, ch = math.floor(w * res), math.floor(h * res)
+    local ppS = (cfg.PixelsPerStud or 120) * res   -- same physical size, more pixels
 
     -- the Part: invisible, anchored, no collision. Its front face carries the GUI.
     local part = Instance.new("Part")
@@ -647,7 +655,7 @@ function Yqantg:_ensureWorld(w, h)
     part.CastShadow = false
     part.Massless = true
     part.Transparency = 1
-    part.Size = Vector3.new(w / ppS, h / ppS, 0.05)
+    part.Size = Vector3.new(cw / ppS, ch / ppS, 0.05)
     part.CFrame = (cam and cam.CFrame * CFrame.new(0, 0, -(cfg.Distance or 7))) or CFrame.new(0, 50, 0)
     part.Archivable = false
 
@@ -656,7 +664,7 @@ function Yqantg:_ensureWorld(w, h)
     sg.Name = "YqantgWorld"
     sg.Face = Enum.NormalId.Front   -- Front is the -Z side; _worldStep turns it to face the camera
     sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-    sg.CanvasSize = Vector2.new(w, h)
+    sg.CanvasSize = Vector2.new(cw, ch)
     sg.PixelsPerStud = ppS
     sg.AlwaysOnTop = true           -- not hidden behind walls or props
     sg.Active = true                -- lets buttons, sliders and toggles receive mouse / touch
@@ -698,6 +706,7 @@ function Yqantg:_worldStep(dt)
     for _, w in ipairs(self.Windows) do
         if w.Visible or w._busy then shown = true; break end   -- _busy = the open / close animation is still playing
     end
+    shown = shown and cfg.Enabled == true
     sg.Enabled = shown
     part.CanQuery = shown           -- a hidden panel must not eat clicks meant for the game
     if not shown then self._worldCF = nil; return end
@@ -744,6 +753,27 @@ end
 -- is the pointer over the world panel right now? (used for the input lock)
 function Yqantg:_worldHover()
     return self:_worldOn() and self:_worldPointer() ~= nil
+end
+
+-- switch the whole UI between the 2D screen menu and the 3D world panel (also the Settings toggle)
+function Yqantg:SetWorldMode(on)
+    on = on == true
+    self.World.Enabled = on
+    local W, H = self._winW or 600, self._winH or 380
+    local target = on and self:_ensureWorld(W, H) or self:_ensureGui()
+    for _, w in ipairs(self.Windows) do
+        if w._root then
+            w._root.Parent = target
+            w._root.Size = on and UDim2.fromOffset(W, H) or (w._fs2d or w._root.Size)
+        end
+        if w._scaleObj then
+            local s = on and (self.World.Resolution or 1) or (w._base2d or 1)
+            w._scaleObj.Scale = s
+            w._scale = s
+        end
+        if w._decor then w._decor.Visible = not on end
+    end
+    self:_syncBlur()
 end
 
 -- images from the web (executor needs writefile + getcustomasset) ---------
@@ -2011,14 +2041,14 @@ local function ripple(host, x, scaleObj, alpha)
 end
 
 -- keep: "window" (top bar always reachable) | "full" (fully on-screen) | nil
-local function makeDraggable(handle, target, getScale, onMove, keep)
+local function makeDraggable(handle, target, getScale, onMove, keep, skip)
     local dragging, dragStart, startPos, startAbs, track = false, nil, nil, nil, nil
     local function stop()
         if dragging then dragging = false; Yqantg:_lock("drag", false) end
     end
     handle.InputBegan:Connect(function(i)
         if isPress(i) then
-            if dragging then return end   -- already held by another finger
+            if dragging or (skip and skip()) then return end   -- already held by another finger / skipped (world panel)
             dragging, dragStart, startPos, startAbs, track = true, i.Position, target.Position, target.AbsolutePosition, i
             Yqantg:_lock("drag", true)
             i.Changed:Connect(function()
@@ -5870,7 +5900,7 @@ end
 function Yqantg:CreateWindow(cfg)
     cfg = cfg or {}
     local gui = self:_ensureGui()
-    local isWorld = self.World ~= nil and self.World.Enabled == true   -- window goes on the world panel (see World section)
+    local function isWorld() return self.World ~= nil and self.World.Enabled == true end   -- live: the 2D / 3D switch flips it
     local Window = { Tabs = {}, Visible = true, Minimized = false, ActiveTab = nil }
     table.insert(self.Windows, Window)
     self._islandKilled = false
@@ -5881,7 +5911,7 @@ function Yqantg:CreateWindow(cfg)
     local TOP, SIDE = 46, 152
     -- FLOAT style = the layout spans the whole screen (below Roblox's own top buttons), no window box
     local FLOAT_TOP = 60
-    if FL() and not isWorld then   -- Float fills the whole screen; the world panel keeps its own size
+    if FL() and not isWorld() then   -- Float fills the whole screen; the world panel keeps its own size
         local gs = gui.AbsoluteSize
         if gs.X < 50 or gs.Y < 50 then
             local c = workspace.CurrentCamera
@@ -5892,13 +5922,16 @@ function Yqantg:CreateWindow(cfg)
 
     -- world panel: the window's pixel space is a SurfaceGui on a Part (fs = the panel's size in pixels)
     local host = gui
-    if isWorld then host = self:_ensureWorld(fs.X.Offset, fs.Y.Offset) end
+    self._winW = self._winW or (cfg.Size and cfg.Size.X.Offset > 0 and cfg.Size.X.Offset) or 600
+    self._winH = self._winH or (cfg.Size and cfg.Size.Y.Offset > 0 and cfg.Size.Y.Offset) or 380
+    if isWorld() then host = self:_ensureWorld(self._winW, self._winH) end
 
     -- Root holds the whole 3D stack: shadows -> slabs -> face (Main)
     local Root = create("Frame", {
-        Name = "Window", AnchorPoint = Vector2.new(.5, .5), Position = (FL() and not isWorld and UDim2.new(.5, 0, .5, (FLOAT_TOP - 8) / 2)) or cfg.Position or UDim2.fromScale(.5, .5),
+        Name = "Window", AnchorPoint = Vector2.new(.5, .5), Position = (FL() and not isWorld() and UDim2.new(.5, 0, .5, (FLOAT_TOP - 8) / 2)) or cfg.Position or UDim2.fromScale(.5, .5),
         Size = fs, BackgroundTransparency = 1, Parent = host,
     })
+    Window._root, Window._fs2d = Root, fs   -- SetWorldMode moves / resizes it
     local shFar  = softShadow(Root, { offset = 16, spread = 76, transparency = 0.5, z = 0 })
     local shNear = softShadow(Root, { offset = 5, spread = 28, transparency = 0.35, z = 0 })
     local slab2 = create("Frame", { Position = UDim2.fromOffset(8, 13), Size = UDim2.new(1, -16, 1, 0), BorderSizePixel = 0, ZIndex = 1, Parent = Root })
@@ -5940,7 +5973,7 @@ function Yqantg:CreateWindow(cfg)
     -- cursor parallax: layers slide against each other, specular light follows the mouse
     local ptx, pty = 0, 0
     animate(Root, function()
-        if Yqantg.Parallax and not isWorld and not touchOnly() then
+        if Yqantg.Parallax and not isWorld() and not touchOnly() then
             local m = UserInputService:GetMouseLocation()
             local c = Root.AbsolutePosition + Root.AbsoluteSize / 2
             ptx = math.clamp((m.X - c.X) / math.max(Root.AbsoluteSize.X, 1), -1, 1)
@@ -5959,7 +5992,7 @@ function Yqantg:CreateWindow(cfg)
         local GuiService = game:GetService("GuiService")
         local alive = 0
         connect(UserInputService.InputBegan, function(i)
-            if isWorld or not isPress(i) or not vgate() or alive >= 8 then return end   -- ring is drawn on the screen: skip it on the world panel
+            if isWorld() or not isPress(i) or not vgate() or alive >= 8 then return end   -- ring is drawn on the screen: skip it on the world panel
             local p
             if i.UserInputType == Enum.UserInputType.Touch then
                 local ok, inset = pcall(function() return GuiService:GetGuiInset() end)
@@ -5987,7 +6020,9 @@ function Yqantg:CreateWindow(cfg)
         base = math.clamp(math.min(vp.X / (fs.X.Offset + 40), vp.Y / (fs.Y.Offset + 40)), 0.5, 1)
     end
     base = math.max(0.5, math.floor(base * 20) / 20)
-    if FL() or isWorld then base = 1 end   -- the world panel has a fixed size in the world; no screen auto-fit
+    if FL() then base = 1 end
+    Window._base2d = base
+    if isWorld() then base = self.World.Resolution or 1 end   -- world panel: drawn at higher resolution, fixed size
     local scale = create("UIScale", { Scale = base, Parent = Root })
     Window._scale = base
     Window._scaleObj = scale
@@ -6021,7 +6056,7 @@ function Yqantg:CreateWindow(cfg)
     local decor
     local DM, DMY, CW, CH, OV = 132, 52, 112, 172, 8
     Window._cards = {}
-    if Yqantg.Decor ~= false and cfg.Decor ~= false and not FL() and not isWorld then   -- Float: no photo cards / brackets
+    if Yqantg.Decor ~= false and cfg.Decor ~= false and not FL() and not isWorld() then   -- Float: no photo cards / brackets
         pcall(function()
             decor = create("CanvasGroup", {
                 Name = "OuterHUD", BackgroundTransparency = 1, BorderSizePixel = 0,
@@ -6467,7 +6502,7 @@ function Yqantg:CreateWindow(cfg)
     closeBtn.MouseLeave:Connect(function() tween(closeBtn, .15, { BackgroundColor3 = resolve("Element") }); cx.TextColor3 = resolve("SubText") end)
 
     -- world panel: no drag (it would move the window by screen pixels). Move it with Yqantg.World.OffsetX / OffsetY / Yaw / Pitch
-    if not FL() and not isWorld then makeDraggable(top, Root, function() return scale.Scale end, nil, "full") end
+    if not FL() then makeDraggable(top, Root, function() return scale.Scale end, nil, "full", function() return isWorld() end) end
     -- window "lifts" off the surface while dragging, drops back with a bounce
     local lifted, liftTrack = false, nil
     top.InputBegan:Connect(function(i)
@@ -6923,6 +6958,7 @@ function Yqantg:CreateWindow(cfg)
     sliderRow(uiCard, "UI scale", 0.5, 1.5, 0.05, function() return Window._scale end, setScale, pct, true)
     sliderRow(uiCard, "3D depth", 0, 1.5, 0.05, function() return Yqantg.Depth end, function(v) Yqantg:SetDepth(v) end, pct)
     toggleRow(uiCard, "3D parallax", function() return Yqantg.Parallax end, function(b) Yqantg.Parallax = b end)
+    toggleRow(uiCard, "3D panel (world)", function() return Yqantg.World.Enabled == true end, function(b) Yqantg:SetWorldMode(b) end)
     toggleRow(uiCard, "Backdrop blur", function() return Yqantg.BlurEnabled end, function(b) Yqantg.BlurEnabled = b; Yqantg:_syncBlur() end)
     toggleRow(uiCard, "Tooltips", function() return Yqantg.Tooltips ~= false end, function(b) Yqantg.Tooltips = b end)
 
@@ -7419,14 +7455,14 @@ function Yqantg:CreateWindow(cfg)
         tok = tok + 1
         local my = tok
         FX.phys.restoreAll()                               -- cancel any fall that was still running
-        local PHY = FX.phys.on() and not isWorld   -- physics falls go to the screen orb: not on the world panel
+        local PHY = FX.phys.on() and not isWorld()   -- physics falls go to the screen orb: not on the world panel
         restPos = restPos or Root.Position
         Root.Visible = true
         -- smooth + light: one scale/move/fade, nothing else animates while it plays
         Window._busy = true
         Window._settled = false
         task.delay((PHY and not orbCenter()) and 0.95 or 0.4, function() if my == tok then Window._busy = false; Window._settled = true end end)
-        local from = (not isWorld) and orbCenter() or nil
+        local from = (not isWorld()) and orbCenter() or nil
         Root.Rotation = 0
         Root.Position = from or UDim2.new(restPos.X.Scale, restPos.X.Offset, restPos.Y.Scale, restPos.Y.Offset + 16)
         scale.Scale = Window._scale * (from and 0.12 or 0.92)
@@ -7459,9 +7495,9 @@ function Yqantg:CreateWindow(cfg)
         if Window._settled ~= false then restPos = Root.Position end
         Window._busy = true
         setPanel(false)
-        local PHY = FX.phys.on() and not isWorld
+        local PHY = FX.phys.on() and not isWorld()
         local dly = PHY and Ent.out() or 0                 -- buttons, tabs and rows fall first ...
-        local to = (not isWorld) and orbCenter() or nil
+        local to = (not isWorld()) and orbCenter() or nil
         local hideT = 0.3
         local function shell()
             tween(Main, 0.2, { GroupTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
@@ -7717,7 +7753,7 @@ function Yqantg:CreateWindow(cfg)
         -- centre of the menu (falls back to the centre of the screen)
         local cx, cy = gs.X / 2, gs.Y / 2
         pcall(function()
-            if Root.Visible and not Window.Minimized and not isWorld then
+            if Root.Visible and not Window.Minimized and not isWorld() then
                 local a, sz = Root.AbsolutePosition - gui.AbsolutePosition, Root.AbsoluteSize
                 cx = math.clamp(a.X + sz.X / 2, hw, math.max(gs.X - hw, hw))
                 cy = math.clamp(a.Y + sz.Y / 2, hh, math.max(gs.Y - hh, hh))
@@ -8313,7 +8349,7 @@ function Yqantg:CreateWindow(cfg)
     -- block camera / game input while the pointer is over this window
     local hoverKey, pressKey = "hover" .. tostring(Window), "press" .. tostring(Window)
     local function inside(pos)
-        if isWorld then return Window.Visible and Yqantg:_worldHover() end   -- world panel: ray-hit test instead of screen rect
+        if isWorld() then return Window.Visible and Yqantg:_worldHover() end   -- world panel: ray-hit test instead of screen rect
         local p, sz = Root.AbsolutePosition, Root.AbsoluteSize
         return Window.Visible and pos.X >= p.X and pos.X <= p.X + sz.X and pos.Y >= p.Y and pos.Y <= p.Y + sz.Y
     end
