@@ -841,6 +841,7 @@ function Yqantg:SetWorldMode(on)
     local cam = workspace.CurrentCamera
     if not cam or #self.Windows == 0 then self.World.Enabled = on; return end   -- nothing on screen yet: CreateWindow reads it
     if on == (self.World.Enabled == true) then return end
+    for _, w in ipairs(self.Windows) do if w._modeBtn then w._modeBtn.Text = on and "3D" or "2D" end end
 
     local sg = self:_ensureWorld(self._winW or 600, self._winH or 380)
     local part = self._worldPart
@@ -6496,6 +6497,24 @@ function Yqantg:CreateWindow(cfg)
         return f
     end
 
+    -- 2D / 3D switch: in the empty part of the top bar, left of the clock. Shows the mode you are in.
+    local modeBtn = create("TextButton", {
+        AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -104, .5, 0), Size = UDim2.fromOffset(44, 24),
+        BorderSizePixel = 0, AutoButtonColor = false, Text = isWorld() and "3D" or "2D",
+        TextSize = 11, Font = Enum.Font.GothamBold, Parent = top,
+    })
+    bind(modeBtn, "BackgroundColor3", "Element")
+    bind(modeBtn, "TextColor3", "Accent")
+    corner(modeBtn, 500)
+    liquidGlass(modeBtn)
+    modeBtn.MouseEnter:Connect(function() tween(modeBtn, 0.15, { BackgroundColor3 = resolve("Stroke") }) end)
+    modeBtn.MouseLeave:Connect(function() tween(modeBtn, 0.15, { BackgroundColor3 = resolve("Element") }) end)
+    modeBtn.MouseButton1Click:Connect(function()
+        Yqantg:_sfx("Toggle")
+        Yqantg:SetWorldMode(not isWorld())
+    end)
+    Window._modeBtn = modeBtn
+
     local closeBtn = topButton(10)
     local cx = create("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "X", TextSize = 12, Font = Enum.Font.GothamBold, Parent = closeBtn })
     bind(cx, "TextColor3", "SubText")
@@ -7050,7 +7069,6 @@ function Yqantg:CreateWindow(cfg)
     sliderRow(uiCard, "UI scale", 0.5, 1.5, 0.05, function() return Window._scale end, setScale, pct, true)
     sliderRow(uiCard, "3D depth", 0, 1.5, 0.05, function() return Yqantg.Depth end, function(v) Yqantg:SetDepth(v) end, pct)
     toggleRow(uiCard, "3D parallax", function() return Yqantg.Parallax end, function(b) Yqantg.Parallax = b end)
-    toggleRow(uiCard, "3D panel (world)", function() return Yqantg.World.Enabled == true end, function(b) Yqantg:SetWorldMode(b) end)
     toggleRow(uiCard, "Backdrop blur", function() return Yqantg.BlurEnabled end, function(b) Yqantg.BlurEnabled = b; Yqantg:_syncBlur() end)
     toggleRow(uiCard, "Tooltips", function() return Yqantg.Tooltips ~= false end, function(b) Yqantg.Tooltips = b end)
 
