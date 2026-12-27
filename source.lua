@@ -2280,7 +2280,7 @@ local function playIntro(self)
     Compat.mountGui(g)
     local TextService = svc("TextService")
 
-    -- ===== HEX BOOT: hexagons draw around your avatar, then two doors open (tap after 1 s = skip)
+    -- ===== CHASE: the camera glides in, the menu peeks, bolts, and gets caught (tap after 1 s = skip)
     local TITLE = "YQANTG"
     local SUBTITLE = "Yqantg Library V" .. tostring(self.Version)
     local LOAD = 2.1                                  -- seconds of the loading phase
@@ -2342,8 +2342,7 @@ local function playIntro(self)
     end
 
     local function body()
-        local VIOLET, LILAC = Color3.fromRGB(190, 130, 255), Color3.fromRGB(226, 202, 255)
-        local INK, WHITE_ = Color3.fromRGB(14, 13, 28), Color3.fromRGB(248, 246, 255)
+        local VIOLET, WHITE_, INK = Color3.fromRGB(190, 130, 255), Color3.fromRGB(248, 246, 255), Color3.fromRGB(19, 20, 36)
         root = create("Frame", { Name = "YqantgIntro", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
             BorderSizePixel = 0, Active = true, ZIndex = 200, Parent = g })
         local t0 = os.clock()
@@ -2353,104 +2352,126 @@ local function playIntro(self)
             if t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Keyboard then skip = true end
         end)
 
-        -- two doors that open at the end
-        local doors = {}
-        for n = 1, 2 do
-            doors[n] = create("Frame", { AnchorPoint = Vector2.new(n - 1, 0), Position = UDim2.fromScale(n - 1, 0),
-                Size = UDim2.new(.5, 1, 1, 0), BackgroundColor3 = INK, BorderSizePixel = 0, ZIndex = 200, Parent = root })
-            create("Frame", { AnchorPoint = Vector2.new(2 - n, 0), Position = UDim2.fromScale(2 - n, 0), Size = UDim2.new(0, 1, 1, 0),
-                BackgroundColor3 = VIOLET, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 201, Name = "Edge", Parent = doors[n] })
-        end
-        local stage = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5),
-            Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1, ZIndex = 202, Parent = root })
-        local zoom = create("UIScale", { Scale = k, Parent = stage })
+        local camera = workspace.CurrentCamera
+        local t1 = os.clock()
+        while not (LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")) and os.clock() - t1 < 2 do task.wait(0.1) end
+        local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        local saved = { type = camera.CameraType, cf = camera.CFrame, fov = camera.FieldOfView }
+        local flat = camera.CFrame.LookVector * Vector3.new(1, 0, 1)
+        flat = flat.Magnitude > 0.05 and flat.Unit or Vector3.new(0, 0, -1)
+        local origin = (hrp and hrp.Position or camera.CFrame.Position + flat * 10) + Vector3.new(0, 1.5, 0)
+        local B = CFrame.lookAt(origin, origin + flat)     -- the whole chase is laid out in this frame (-Z = forward)
 
-        -- a hexagon whose six edges draw themselves; rotating the holder rotates the whole shape
-        local function hexagon(y, radius, thick, color, delay)
-            local holder = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(0, y),
-                Size = UDim2.fromOffset(radius * 2, radius * 2), BackgroundTransparency = 1, Rotation = -60, ZIndex = 202, Parent = stage })
-            local edges = {}
-            for n = 0, 5 do
-                local a, b = math.rad(n * 60), math.rad((n + 1) * 60)
-                local x0, y0 = math.cos(a) * radius, math.sin(a) * radius
-                local x1, y1 = math.cos(b) * radius, math.sin(b) * radius
-                local e = create("Frame", { AnchorPoint = Vector2.new(.5, .5),
-                    Position = UDim2.new(.5, (x0 + x1) / 2, .5, (y0 + y1) / 2), Size = UDim2.fromOffset(0, thick),
-                    Rotation = math.deg(math.atan2(y1 - y0, x1 - x0)), BackgroundColor3 = color, BorderSizePixel = 0, ZIndex = 203, Parent = holder })
-                edges[#edges + 1] = e
-                task.delay(delay + n * 0.07, function()
-                    if alive then tween(e, 0.3, { Size = UDim2.fromOffset(radius + thick, thick) }, Enum.EasingStyle.Quad) end
-                end)
+        local folder, gui
+        local function run()
+            folder = create("Folder", { Name = "YqantgChase", Parent = workspace })
+            local panel = create("Part", { Size = Vector3.new(4.6, 2.8, 0.05), Transparency = 1, Anchored = true,
+                CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Parent = folder })
+            gui = create("SurfaceGui", { Adornee = panel, Face = Enum.NormalId.Back, SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
+                CanvasSize = Vector2.new(720, 440), AlwaysOnTop = true, LightInfluence = 0, ResetOnSpawn = false, Enabled = false })
+            if not pcall(function() gui.Parent = svc("CoreGui") end) or not gui.Parent then gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+
+            -- the little runaway menu
+            local function box(x, y, w, h, color, r, parent)
+                local f = create("Frame", { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+                    BackgroundColor3 = color, BorderSizePixel = 0, Parent = parent or gui })
+                create("UICorner", { CornerRadius = UDim.new(0, r), Parent = f })
+                return f
             end
-            task.delay(delay, function()
-                if alive then tween(holder, 1.3, { Rotation = 0 }, Enum.EasingStyle.Quint) end
-            end)
-            return holder, edges
-        end
-        local CY_ = -46
-        local outer, outerE = hexagon(CY_, 86, 1, VIOLET, 0.25)
-        local mid, midE = hexagon(CY_, 68, 3, VIOLET, 0.1)
-        local inner, innerE = hexagon(CY_, 52, 1, LILAC, 0.4)
+            local win = box(6, 6, 708, 428, INK, 26)
+            create("UIStroke", { Thickness = 6, Color = VIOLET, Parent = win })
+            create("ImageLabel", { Position = UDim2.fromOffset(34, 26), Size = UDim2.fromOffset(84, 84), BorderSizePixel = 0,
+                BackgroundColor3 = Color3.fromRGB(41, 39, 68), Image = "rbxthumb://type=AvatarHeadShot&id=" .. LocalPlayer.UserId .. "&w=150&h=150", Parent = win })
+            create("TextLabel", { Position = UDim2.fromOffset(138, 40), Size = UDim2.fromOffset(440, 54), BackgroundTransparency = 1,
+                Text = "Yqantg Hub", TextSize = 46, Font = Enum.Font.GothamBlack, TextColor3 = WHITE_,
+                TextXAlignment = Enum.TextXAlignment.Left, Parent = win })
+            for n = 0, 4 do box(34, 140 + n * 54, 180, 40, n == 0 and VIOLET or Color3.fromRGB(41, 39, 68), 10, win) end
+            for n = 0, 2 do box(236, 140 + n * 90, 438, 74, Color3.fromRGB(31, 31, 54), 14, win) end
+            local face = create("TextLabel", { Position = UDim2.fromOffset(590, 30), Size = UDim2.fromOffset(100, 70),
+                BackgroundTransparency = 1, Text = "o_o", TextSize = 40, Font = Enum.Font.Code, TextColor3 = WHITE_, Parent = win })
 
-        local face = create("ImageLabel", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(0, CY_),
-            Size = UDim2.fromOffset(78, 78), BackgroundColor3 = Color3.fromRGB(31, 31, 54), BorderSizePixel = 0, ImageTransparency = 1,
-            BackgroundTransparency = 1, ZIndex = 204, Parent = stage,
-            Image = "rbxthumb://type=AvatarHeadShot&id=" .. LocalPlayer.UserId .. "&w=150&h=150" })
-        create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = face })
+            -- violet speed trails from both sides
+            for _, sx in ipairs({ -2.2, 2.2 }) do
+                local a0 = create("Attachment", { Position = Vector3.new(sx, 1, 0), Parent = panel })
+                local a1 = create("Attachment", { Position = Vector3.new(sx, -1, 0), Parent = panel })
+                create("Trail", { Attachment0 = a0, Attachment1 = a1, Lifetime = 0.35, LightEmission = 1, FaceCamera = true,
+                    Color = ColorSequence.new(VIOLET), Transparency = NumberSequence.new(0.35, 1), Enabled = true, Parent = panel })
+            end
 
-        local function label(str, size, font, color, y)
-            return create("TextLabel", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(420, size + 8),
-                BackgroundTransparency = 1, Text = str, TextSize = size, Font = font, TextColor3 = color, TextTransparency = 1, ZIndex = 205, Parent = stage })
-        end
-        local title = label("Yqantg Hub", 34, Enum.Font.GothamBlack, WHITE_, 72)
-        local sub = label("Welcome back, " .. LocalPlayer.DisplayName, 13, Enum.Font.Gotham, LILAC, 102)
-        local status = label("Loading", 10, Enum.Font.Gotham, LILAC, 142)
-        local track = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(0, 128), Size = UDim2.fromOffset(200, 3),
-            BackgroundColor3 = VIOLET, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 204, Parent = stage })
-        local fill = create("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = LILAC, BorderSizePixel = 0, ZIndex = 205, Parent = track })
-        for _, f in ipairs({ track, fill }) do create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = f }) end
+            local bars = {}
+            for n = 1, 2 do
+                bars[n] = create("Frame", { AnchorPoint = Vector2.new(0, n - 1), Position = UDim2.fromScale(0, n - 1),
+                    Size = UDim2.fromScale(1, 0), BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, ZIndex = 203, Parent = root })
+                tween(bars[n], 0.6, { Size = UDim2.fromScale(1, 0.1) }, Enum.EasingStyle.Quint)
+            end
+            local skipL = create("TextLabel", { AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, 1, -8),
+                Size = UDim2.fromOffset(200, 14), BackgroundTransparency = 1, Text = "Tap to skip", TextSize = 11,
+                Font = Enum.Font.Gotham, TextColor3 = WHITE_, TextTransparency = 0.4, ZIndex = 205, Parent = root })
 
-        sfx("Slash", 0.5, 1.3)
-        W(0.7)
-        tween(face, 0.45, { ImageTransparency = 0, BackgroundTransparency = 0 })
-        W(0.35)
-        if not skip then
-            sfx("Impact", 0.7, 1.2, 3)
-            zoom.Scale = k * 1.08
-            tween(zoom, 0.6, { Scale = k }, Enum.EasingStyle.Quint)
-        end
-        tween(title, 0.5, { TextTransparency = 0 })
-        W(0.15)
-        tween(sub, 0.5, { TextTransparency = 0.15 })
-        tween(status, 0.5, { TextTransparency = 0.4 })
-        tween(track, 0.5, { BackgroundTransparency = 0.8 })
+            -- smooth path through { time, position } keys (Catmull-Rom)
+            local function path(keys, t)
+                local n = 1
+                while n < #keys - 1 and t > keys[n + 1][1] do n = n + 1 end
+                local a, b, c, d = keys[math.max(n - 1, 1)][2], keys[n][2], keys[n + 1][2], keys[math.min(n + 2, #keys)][2]
+                local u = math.clamp((t - keys[n][1]) / (keys[n + 1][1] - keys[n][1]), 0, 1)
+                return 0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u * u * u)
+            end
+            local V3 = Vector3.new
+            local menuKeys = { { 0, V3(0, -4, -5) }, { 1.1, V3(0, -4, -5) }, { 1.45, V3(0, 1, -5) }, { 1.9, V3(0, 1, -5) },
+                { 2.4, V3(-6, 2, -14) }, { 2.9, V3(6, 4, -22) }, { 3.4, V3(-3, 7, -27) }, { 3.9, V3(2, 3, -18) }, { 4.5, V3(0, 1.5, -10) } }
+            local camKeys = { { 0, V3(-10, 1, 3) }, { 1.1, V3(3, 1.5, 7) }, { 1.9, V3(1, 1.5, 4) }, { 2.4, V3(1, 2.5, -1) },
+                { 2.9, V3(-3, 4, -10) }, { 3.4, V3(4, 6, -15) }, { 3.9, V3(-1, 5, -9) }, { 4.5, V3(0, 2, -2) } }
 
-        local start = os.clock()
-        while not skip do
-            local a = math.clamp((os.clock() - start) / LOAD, 0, 1)
-            local e = 1 - (1 - a) ^ 3
-            fill.Size = UDim2.fromScale(e, 1)
-            status.Text = a < 1 and (math.floor(a * 100) .. "%") or "Ready"
-            local dt = RunService.Heartbeat:Wait()
-            if os.clock() - t0 > 1.8 then outer.Rotation = outer.Rotation + dt * 14; inner.Rotation = inner.Rotation - dt * 22 end
-            if a >= 1 then break end
-        end
-        W(0.25)
+            camera.CameraType = Enum.CameraType.Scriptable
+            local look, last, peeked, ran = B * V3(0, 0, -3), B * menuKeys[1][2], false, false
+            local start = os.clock()
+            while not skip do
+                local dt = RunService.RenderStepped:Wait()
+                local t = os.clock() - start
+                if t >= 4.5 then break end
+                local pos = B * path(menuKeys, t)
+                local eye = B * path(camKeys, t)
+                local aim = t < 1.1 and B * V3(0, 0, -3) or pos
+                look = look:Lerp(aim, math.min(1, dt * 9))
+                local shake = (t > 2 and t < 3.9) and 0.08 or 0
+                camera.CFrame = CFrame.lookAt(eye + V3((math.random() - .5) * shake, (math.random() - .5) * shake, 0), look)
+                camera.FieldOfView = 70 + ((t > 2 and t < 3.9) and 12 or 0) * math.sin(math.clamp((t - 2) / 1.9, 0, 1) * math.pi)
+                -- lean into the turns, one barrel roll, a nervous wobble while peeking
+                local side = B:VectorToObjectSpace(pos - last).X / math.max(dt, 1 / 120)
+                local roll = math.clamp(-side * 0.035, -0.6, 0.6) + math.clamp((t - 2.9) / 0.55, 0, 1) * math.pi * 2
+                if t > 1.45 and t < 1.9 then roll = math.sin(t * 40) * 0.07 end
+                panel.CFrame = CFrame.lookAt(pos, pos + (pos - eye).Unit) * CFrame.Angles(0, 0, roll)
+                last = pos
+                gui.Enabled = t > 1.1
+                if not peeked and t > 1.45 then peeked = true; sfx("Shard", 0.8, 1.6); face.Text = "O_O" end
+                if not ran and t > 1.95 then ran = true; sfx("Slash", 1, 1.2); face.Text = ">_<" end
+                if t > 3.9 then face.Text = "^_^" end
+            end
 
-        -- exit: the emblem folds away, the doors slide apart
-        sfx("Slash", 0.9, 1)
-        for _, o in ipairs({ title, sub, status }) do tween(o, 0.2, { TextTransparency = 1 }) end
-        tween(face, 0.2, { ImageTransparency = 1, BackgroundTransparency = 1 })
-        for _, list in ipairs({ outerE, midE, innerE }) do
-            for _, e in ipairs(list) do tween(e, 0.25, { BackgroundTransparency = 1 }) end
+            -- caught: the menu jumps into the lens, one flash, control goes back to the player
+            gui.Enabled = true
+            local from, s0 = panel.CFrame, os.clock()
+            repeat
+                local u = math.clamp((os.clock() - s0) / 0.35, 0, 1)
+                local depth = 1.4 / math.tan(math.rad(camera.FieldOfView) / 2)
+                panel.CFrame = from:Lerp(camera.CFrame * CFrame.new(0, 0, -depth), u * u)
+                RunService.RenderStepped:Wait()
+            until u >= 1
+            sfx("Impact", 0.9, 1.1, 3)
+            skipL.Visible = false
+            local flashF = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE_, BorderSizePixel = 0, ZIndex = 210, Parent = root })
+            gui.Enabled = false
+            camera.CameraType, camera.FieldOfView, camera.CFrame = saved.type, saved.fov, saved.cf
+            tween(flashF, 0.45, { BackgroundTransparency = 1 })
+            for n = 1, 2 do tween(bars[n], 0.45, { Size = UDim2.fromScale(1, 0) }, Enum.EasingStyle.Quint) end
+            task.wait(0.5)
         end
-        tween(track, 0.2, { BackgroundTransparency = 1 }); tween(fill, 0.2, { BackgroundTransparency = 1 })
-        task.wait(0.25)
-        for n, d in ipairs(doors) do
-            d.Edge.BackgroundTransparency = 0
-            tween(d, 0.6, { Position = UDim2.fromScale(n == 1 and -0.52 or 1.52, 0) }, Enum.EasingStyle.Quart, Enum.EasingDirection.InOut)
-        end
-        task.wait(0.62)
+
+        pcall(run)
+        -- whatever happened above, the camera and the world are put back
+        camera.CameraType, camera.FieldOfView = saved.type, saved.fov
+        if gui then gui:Destroy() end
+        if folder then folder:Destroy() end
     end
 
     pcall(body)                                   -- an intro error can never break the library
