@@ -1933,6 +1933,7 @@ end
 -- Theme switching
 ----------------------------------------------------------------------
 function Yqantg:SetTheme(name)
+    if self.Panel3D then name = "System" end   -- 3D menu is always black / white
     if not self.Themes[name] then return end
     self.CurrentTheme = name
     for i = #self._themed, 1, -1 do
@@ -6246,6 +6247,11 @@ function Yqantg:CreateWindow(cfg)
     })
     Yqantg.P3D.setRoot(Root)
     Yqantg.FX3D.start(Root)
+    task.delay(4, function()
+        if not Yqantg._unloaded then
+            Yqantg:Notify({ Title = "BẢN 3D #10", Content = Yqantg.Live3D and "Menu 3D: BẬT" or "Menu 3D: TẮT", Type = "Info" })
+        end
+    end)
     local shFar  = softShadow(Root, { offset = 16, spread = 76, transparency = 0.5, z = 0 })
     local shNear = softShadow(Root, { offset = 5, spread = 28, transparency = 0.35, z = 0 })
     local slab2 = create("Frame", { Position = UDim2.fromOffset(8, 13), Size = UDim2.new(1, -16, 1, 0), BorderSizePixel = 0, ZIndex = 1, Parent = Root })
