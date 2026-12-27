@@ -2276,8 +2276,8 @@ local function playIntro(self)
     Compat.mountGui(g)
 
     -- ===== HOLO SUMMON: your 3D avatar is scanned in on a hologram pad inside a HUD (tap = skip)
-    local VIOLET, PINK = Color3.fromRGB(140, 90, 255), Color3.fromRGB(235, 110, 255)
-    local CYAN, WHITE, DARK = Color3.fromRGB(110, 225, 255), Color3.new(1, 1, 1), Color3.fromRGB(12, 8, 24)
+    local VIOLET, PINK = Color3.fromRGB(120, 120, 128), Color3.fromRGB(225, 225, 232)
+    local CYAN, WHITE, DARK = Color3.fromRGB(255, 255, 255), Color3.new(1, 1, 1), Color3.fromRGB(0, 0, 0)
     local DUR = 4.6
     local conn, skipConn
     local skip = false
@@ -2292,7 +2292,7 @@ local function playIntro(self)
     local function body()
         local root = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, Active = true, Parent = g })
         create("UIGradient", { Rotation = 90, Parent = root,
-            Color = ColorSequence.new(Color3.fromRGB(6, 4, 14), Color3.fromRGB(34, 16, 70)) })
+            Color = ColorSequence.new(Color3.fromRGB(0, 0, 0), Color3.fromRGB(16, 16, 19)) })
 
         local cam0 = workspace.CurrentCamera
         local vp = cam0 and cam0.ViewportSize or Vector2.new(1280, 720)
@@ -2312,33 +2312,35 @@ local function playIntro(self)
         end
         local function card(x, fromX, y, head, value, color)
             local f = box(fromX, y, 190, 62, DARK, .25)
-            create("UICorner", { CornerRadius = UDim.new(0, 10), Parent = f })
-            create("UIStroke", { Color = color, Thickness = 1.5, Transparency = .2, Parent = f })
+            create("UICorner", { CornerRadius = UDim.new(0, 2), Parent = f })
+            create("UIStroke", { Color = color, Thickness = 1, Transparency = .55, Parent = f })
             box(0, 12, 3, 38, color, 0, f)
             label(f, head, 10, 14, 10, 166, color)
             label(f, value, 17, 14, 30, 166)
-            return function() tween(f, .55, { Position = UDim2.fromOffset(x, y) }, Enum.EasingStyle.Back) end
+            f.Visible = false
+            return function() f.Visible = true; tween(f, .9, { Position = UDim2.fromOffset(x, y) }, Enum.EasingStyle.Quint) end
         end
 
         local cards = {
-            card(8, -420, 92, "PLAYER", LocalPlayer.DisplayName, VIOLET),
-            card(522, 960, 130, "USER ID", tostring(LocalPlayer.UserId), CYAN),
-            card(8, -420, 172, "USERNAME", "@" .. LocalPlayer.Name, PINK),
-            card(522, 960, 210, "ACCOUNT AGE", LocalPlayer.AccountAge .. " days", VIOLET),
-            card(8, -420, 252, "LIBRARY", "V" .. tostring(self.Version), CYAN),
+            card(8, -60, 92, "PLAYER", LocalPlayer.DisplayName, VIOLET),
+            card(522, 590, 130, "USER ID", tostring(LocalPlayer.UserId), CYAN),
+            card(8, -60, 172, "USERNAME", "@" .. LocalPlayer.Name, PINK),
+            card(522, 590, 210, "ACCOUNT AGE", LocalPlayer.AccountAge .. " days", VIOLET),
+            card(8, -60, 252, "LIBRARY", "V" .. tostring(self.Version), CYAN),
         }
         local title = label(board, "Y Q A N T G   H U B", 30, 0, 8, 720, WHITE, true)
         title.TextTransparency = 1
+        local glow = create("UIStroke", { Color = WHITE, Thickness = 3, Transparency = 1, Parent = title })
         create("UIGradient", { Color = ColorSequence.new(CYAN, PINK), Parent = title })
         local status = label(board, "SUMMONING AVATAR...", 12, 0, 374, 720, CYAN, true)
         box(180, 398, 360, 4, DARK)
         local bar = box(180, 398, 0, 4, WHITE)
         create("UIGradient", { Color = ColorSequence.new(CYAN, PINK), Parent = bar })
-        label(board, "Tap to skip", 10, 600, 396, 112, Color3.fromRGB(150, 140, 175))
+        label(board, "Tap to skip", 10, 600, 396, 112, Color3.fromRGB(110, 110, 116))
 
         local view = create("ViewportFrame", { Position = UDim2.fromOffset(210, 50), Size = UDim2.fromOffset(300, 320),
-            BackgroundTransparency = 1, ZIndex = 2, Ambient = Color3.fromRGB(170, 150, 215), LightColor = WHITE,
-            LightDirection = Vector3.new(-.4, -.6, -.7), Parent = board })
+            BackgroundTransparency = 1, ZIndex = 2, Ambient = Color3.fromRGB(12, 12, 15), LightColor = WHITE,
+            LightDirection = Vector3.new(-1, -.2, -.15), Parent = board })
         local eye = create("Camera", { FieldOfView = 35, Parent = view })
         view.CurrentCamera = eye
 
@@ -2437,7 +2439,14 @@ local function playIntro(self)
             if t > 1.8 and not impact then
                 impact = true
                 sfx("Impact", 1, .9)
-                tween(title, .5, { TextTransparency = 0 })
+                task.spawn(function()                     -- neon tube flicker
+                    for _, v in ipairs({ .2, .9, .1, .7, 0 }) do
+                        if not title.Parent then return end
+                        title.TextTransparency, glow.Transparency = v, .75 + v * .25
+                        task.wait(.07)
+                    end
+                    tween(view, 1.2, { Ambient = Color3.fromRGB(70, 70, 78) })
+                end)
             end
             status.Text = a < 1 and ("LOADING  " .. math.floor(a * 100) .. "%") or ("WELCOME, " .. LocalPlayer.DisplayName)
             RunService.Heartbeat:Wait()
@@ -5961,8 +5970,8 @@ end)()
 -- HEX HUD skin (violet hexagonal HUD).  Off: set Yqantg.Hex = false before CreateWindow
 ----------------------------------------------------------------------
 Yqantg.Hex = true
-Yqantg.Themes["Hex HUD"] = th(C(190, 130, 255), C(110, 80, 220), C(214, 170, 255), C(18, 12, 40), C(92, 60, 170), C(30, 24, 56),
-    C(19, 20, 36), C(24, 25, 45), C(31, 31, 54), C(41, 39, 68), C(98, 92, 142), C(248, 246, 255), C(178, 174, 208))
+Yqantg.Themes["Hex HUD"] = th(C(205, 205, 212), C(120, 120, 128), C(255, 255, 255), C(8, 8, 10), C(74, 74, 82), C(22, 22, 26),
+    C(5, 5, 7), C(9, 9, 11), C(14, 14, 17), C(24, 24, 28), C(92, 92, 100), C(245, 245, 248), C(150, 150, 158))
 table.insert(Yqantg.ThemeOrder, 1, "Hex HUD")
 Yqantg.HexUI = {}
 ;(function()
@@ -6227,7 +6236,7 @@ Yqantg.HexUI = {}
             H.line(board, 478 + i * 4, 110 + i * 9, 506, 110 + i * 9, 2, 2)
         end
         local view = create("ViewportFrame", { Position = UDim2.fromOffset(350, 84), Size = UDim2.fromOffset(140, 150), BackgroundTransparency = 1,
-            Ambient = Color3.fromRGB(175, 165, 205), LightColor = WHITE, LightDirection = Vector3.new(-.4, -.6, -.7), ZIndex = 4, Active = true, Parent = board })
+            Ambient = Color3.fromRGB(150, 150, 158), LightColor = WHITE, LightDirection = Vector3.new(-.4, -.6, -.7), ZIndex = 4, Active = true, Parent = board })
         local cam = create("Camera", { FieldOfView = 30, Parent = view })
         view.CurrentCamera = cam
 
