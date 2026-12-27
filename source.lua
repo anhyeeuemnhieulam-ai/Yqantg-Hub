@@ -5746,6 +5746,7 @@ end
 -- Off: set Yqantg.Panel3D = false before CreateWindow
 ----------------------------------------------------------------------
 Yqantg.Panel3D = true
+Yqantg.Live3D = false    -- true: keep the menu on the tilted Part (touch input is unreliable there)
 Yqantg.P3D = {}
 ;(function()   -- own function: does not use up main-chunk local registers
     local P = Yqantg.P3D
@@ -5844,7 +5845,7 @@ Yqantg.P3D = {}
 
     -- returns the gui a window should be built in
     function P.attach(screen)
-        if Yqantg.Panel3D == false then return screen end
+        if not (Yqantg.Panel3D and Yqantg.Live3D) then return screen end
         if surface and surface.Parent then return surface end
         folder = Instance.new("Folder")
         folder.Name = "YqantgPanel"
@@ -5879,13 +5880,17 @@ Yqantg.P3D = {}
     end
     function P.setRoot(r) root = r end
 
-    function P.veil(on) veiled = on end
+    -- hide the window while the pieces fly, without stopping its layout
+    function P.veil(on)
+        veiled = on
+        if not surface and root then root.AnchorPoint = Vector2.new(.5, on and 20 or .5) end
+    end
 
     -- draw the part of the window that falls inside one quarter (flat copy, cut by math)
     local function slice(holder, origin, half, textScale)
         local count = 0
         local function add(obj, clipA, clipB)
-            if not obj:IsA("GuiObject") or not obj.Visible or count >= 160 then return end
+            if not obj:IsA("GuiObject") or not obj.Visible or count >= 260 then return end
             local a, sz = obj.AbsolutePosition, obj.AbsoluteSize
             local b = a + sz
             local x0, y0 = math.max(a.X, clipA.X), math.max(a.Y, clipA.Y)
@@ -5939,12 +5944,21 @@ Yqantg.P3D = {}
     end
 
     -- cut the window into 4 pieces that swirl in and lock together
-    function P.assemble(textScale)
-        if not (surface and root and root.Visible) then return P.veil(false) end
+    function P.assemble(textScale, fade)
+        local cam = workspace.CurrentCamera
+        if not (cam and root and root.Visible) then return P.veil(false) end
         local pieces = {}
         local ok, err = pcall(function()
             local a, half = root.AbsolutePosition, root.AbsoluteSize / 2
-            local v = surface.CanvasSize
+            local v = cam.ViewportSize
+            -- where the window really sits on screen (undo the veil shift)
+            local shift = surface and Vector2.zero or Vector2.new(0, (root.AnchorPoint.Y - .5) * root.AbsoluteSize.Y)
+            local real = a + shift - root.Parent.AbsolutePosition
+            if not surface then
+                folder = Instance.new("Folder")
+                folder.Name = "YqantgPanel"
+                folder.Parent = workspace
+            end
             for n, q in ipairs({ { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }) do
                 local origin = a + Vector2.new(q[1] * half.X, q[2] * half.Y)
                 local p = part("Piece", 1)
@@ -5961,29 +5975,42 @@ Yqantg.P3D = {}
                 st.Color, st.Thickness, st.Parent = CYAN, 2, holder
                 slice(holder, origin, half, textScale or 1)
                 holder.Parent = g
-                g.Parent = surface.Parent
-                pieces[n] = { part = p, gui = g, mid = origin + half / 2 }
+                if not pcall(function() g.Parent = CoreGui end) or not g.Parent then
+                    g.Parent = LocalPlayer:WaitForChild("PlayerGui")
+                end
+                pieces[n] = { part = p, gui = g, mid = real + Vector2.new(q[1] * half.X, q[2] * half.Y) + half / 2 }
             end
 
-            local T, t = 1.5, 0
+            local T, t = 2.1, 0
             repeat
-                local px = panel.Size.Y / v.Y
+                local px = 2 * DIST * math.tan(math.rad(cam.FieldOfView) / 2) / v.Y
+                local base = surface and pose or cam.CFrame * CFrame.new(0, 0, -DIST)
                 for n, pc in ipairs(pieces) do
-                    local x = math.clamp((t - (n - 1) * 0.08) / (T - 0.25), 0, 1)
-                    local k = (1 - x) ^ 3            -- 1 = far away, 0 = in place
+                    local x = math.clamp((t - (n - 1) * 0.07) / (T - 0.21), 0, 1)
+                    local k = 1 - x * x * x * (x * (x * 6 - 15) + 10)   -- smootherstep: soft start, soft landing
                     local home = Vector3.new((pc.mid.X - v.X / 2) * px, (v.Y / 2 - pc.mid.Y) * px, 0)
                     local swirl = CFrame.Angles(0, 0, k * 2.4):VectorToWorldSpace(home * (1 + 2.2 * k))
                     pc.part.Size = Vector3.new(half.X * px, half.Y * px, 0.05)
-                    pc.part.CFrame = pose * CFrame.new(swirl + Vector3.new(0, 0, k)) * CFrame.Angles(0, k * 1.3, k * 2.6)
+                    pc.part.CFrame = base * CFrame.new(swirl + Vector3.new(0, 0, k)) * CFrame.Angles(0, k * 1.3, k * 2.6)
                 end
                 -- clamp the step so one slow frame cannot make the pieces jump
                 t = t + math.min(RunService.RenderStepped:Wait(), 1 / 30)
             until t >= T or not (root and root.Visible)
         end)
         open = 1          -- already in place: skip the swing-in
+        -- cross-fade: the real window melts in over the joined pieces
+        if fade then pcall(fade, 0) end
         P.veil(false)
-        RunService.RenderStepped:Wait()
+        if fade then
+            local f = 0
+            while f < 1 and root and root.Visible do
+                f = math.min(f + math.min(RunService.RenderStepped:Wait(), 1 / 30) / 0.6, 1)
+                pcall(fade, f * f * (3 - 2 * f))
+            end
+            pcall(fade, 1)        -- never leave the window see-through
+        end
         for _, pc in ipairs(pieces) do pc.gui:Destroy(); pc.part:Destroy() end
+        if not surface and folder then folder:Destroy(); folder = nil end
         if not ok then warn("[Yqantg] assemble: " .. tostring(err)) end
     end
     function P.destroy()
@@ -7332,7 +7359,10 @@ function Yqantg:CreateWindow(cfg)
                 if first and Yqantg.Panel3D then
                     Ent.settle()                  -- everything in its final state ...
                     task.wait(0.35)
-                    Yqantg.P3D.assemble(Window._scale)       -- ... then the 4 pieces fly together
+                    Yqantg.P3D.assemble(Window._scale, function(a)
+                        Main.GroupTransparency = 1 - a
+                        introV.Value = a
+                    end)       -- ... then the 4 pieces fly together
                     return
                 end
                 Ent.chrome(0)
