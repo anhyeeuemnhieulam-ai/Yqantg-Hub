@@ -1655,7 +1655,7 @@ end
 -- Vertical swipes fall through to page scrolling and plain taps do nothing. Mouse = immediate.
 -- Turn off with  Yqantg.SliderGuard = false
 local function guardTouch(input, arm, abort)
-    if input.UserInputType ~= Enum.UserInputType.Touch or Yqantg.SliderGuard == false then arm(); return end
+    if Yqantg.Live3D or input.UserInputType ~= Enum.UserInputType.Touch or Yqantg.SliderGuard == false then arm(); return end
     local sx, sy = input.Position.X, input.Position.Y
     local settled, conn = false, nil
     local function finish() settled = true; if conn then conn:Disconnect(); conn = nil end end
@@ -1679,11 +1679,17 @@ end
 
 local function ownsMove(tracked, i)
     if not tracked then return false end
+    if Yqantg.Live3D then   -- match by kind, not by identity
+        return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement
+    end
     if tracked.UserInputType == Enum.UserInputType.Touch then return i == tracked end
     return i.UserInputType == Enum.UserInputType.MouseMovement
 end
 local function ownsEnd(tracked, i)
     if not tracked then return false end
+    if Yqantg.Live3D then
+        return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1
+    end
     if tracked.UserInputType == Enum.UserInputType.Touch then return i == tracked end
     return i.UserInputType == Enum.UserInputType.MouseButton1
 end
@@ -1933,7 +1939,6 @@ end
 -- Theme switching
 ----------------------------------------------------------------------
 function Yqantg:SetTheme(name)
-    if self.Panel3D then name = "System" end   -- 3D menu is always black / white
     if not self.Themes[name] then return end
     self.CurrentTheme = name
     for i = #self._themed, 1, -1 do
@@ -5752,6 +5757,23 @@ Yqantg.Live3D = true     -- menu lives on the tilted Part (false = flat 2D menu)
 Yqantg.P3D = {}
 ;(function()   -- own function: does not use up main-chunk local registers
     local P = Yqantg.P3D
+    local A, sin = CFrame.Angles, math.sin
+    local function deg(x, y, z) return A(math.rad(x), math.rad(y), math.rad(z or 0)) end
+    P.styles = {   -- { name, pose(time, mouseX, mouseY) }
+        { "Chuẩn",     function(_, mx, my) return deg(2 - my * 7, -6 + mx * 9) end },
+        { "Phẳng",     function() return CFrame.new() end },
+        { "Nghiêng trái", function() return deg(1, 16) end },
+        { "Nghiêng phải", function() return deg(1, -16) end },
+        { "Bàn lái",   function() return deg(-18, 0) end },
+        { "Vòm trời",  function() return deg(17, 0) end },
+        { "Lơ lửng",   function(t) return CFrame.new(0, sin(t * 1.5) * 0.12, 0) * deg(sin(t * 1.1) * 3, sin(t * 0.8) * 5) end },
+        { "Con lắc",   function(t) return deg(0, sin(t * 1.2) * 4, sin(t * 1.7) * 3.5) end },
+        { "Quét",      function(t) return deg(3, sin(t * 0.7) * 17) end },
+        { "Xa",        function() return CFrame.new(0, 0, -1.6) * deg(3, -9) end },
+        { "Gần",       function() return CFrame.new(0, 0, 0.45) * deg(1, -4) end },
+        { "Theo tay",  function(_, mx, my) return deg(-my * 30, mx * 34) end },
+        { "Lệch góc",  function() return deg(9, -14, 4) end },
+    }
     local DIST = 6                       -- studs from the camera
     local TILT_X, TILT_Y = 2, -6         -- resting tilt (degrees)
     local CYAN = Color3.fromRGB(240, 240, 240)
@@ -5814,18 +5836,19 @@ Yqantg.P3D = {}
         local e = 1 - (1 - open) ^ 3     -- ease out
         local m = UserInputService:GetMouseLocation()
         local mx, my = 0, 0
-        if Yqantg.Parallax and UserInputService.MouseEnabled then
+        if Yqantg.Parallax and (UserInputService.MouseEnabled or Yqantg.Style3D == 12) then
             mx = math.clamp(m.X / vp.X - 0.5, -0.5, 0.5)
             my = math.clamp(m.Y / vp.Y - 0.5, -0.5, 0.5)
         end
         local k = Yqantg.Depth
         local cf = cam.CFrame
             * CFrame.new(0, 0, -DIST - (1 - e) * 3)
-            * CFrame.Angles(math.rad((TILT_X - my * 7) * k), math.rad((TILT_Y + mx * 9) * k + (1 - e) * 65), 0)
+            * CFrame.Angles(0, math.rad((1 - e) * 65), 0)
+            * CFrame.new():Lerp((P.styles[Yqantg.Style3D or 1] or P.styles[1])[2](os.clock(), mx, my), math.clamp(k, 0, 1.5))
         pose = cf
         panel.CFrame = veiled and cf * CFrame.new(0, 0, 200) or cf
 
-        for _, p in ipairs(edges) do p.LocalTransparencyModifier = (shown and not veiled) and 0 or 1 end
+        for _, p in ipairs(edges) do p.LocalTransparencyModifier = (shown and not veiled and (Yqantg.Layout3D or 1) == 1) and 0 or 1 end
         if not shown then return end
         local a, sz, px = root.AbsolutePosition, root.AbsoluteSize, h / vp.Y
         local cx, cy = a.X + sz.X / 2, a.Y + sz.Y / 2
@@ -5952,7 +5975,7 @@ Yqantg.P3D = {}
         if not (cam and root and root.Visible) then return P.veil(false) end
         local pieces = {}
         local ok, err = pcall(function()
-            local a, half = root.AbsolutePosition, root.AbsoluteSize / 2
+            local a, half = root.AbsolutePosition, root.AbsoluteSize / 3
             local v = cam.ViewportSize
             local real = a - root.Parent.AbsolutePosition   -- position inside the wrapper = on screen
             if not surface then
@@ -5960,7 +5983,7 @@ Yqantg.P3D = {}
                 folder.Name = "YqantgPanel"
                 folder.Parent = workspace
             end
-            for n, q in ipairs({ { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }) do
+            for n, q in ipairs({ {0,0}, {1,0}, {2,0}, {0,1}, {1,1}, {2,1}, {0,2}, {1,2}, {2,2} }) do
                 local origin = a + Vector2.new(q[1] * half.X, q[2] * half.Y)
                 local p = part("Piece", 1)
                 p.CanQuery = false
@@ -5973,7 +5996,7 @@ Yqantg.P3D = {}
                 holder.Size, holder.BorderSizePixel = UDim2.fromScale(1, 1), 0
                 holder.BackgroundColor3 = Color3.fromRGB(10, 10, 11)
                 local st = Instance.new("UIStroke")
-                st.Color, st.Thickness, st.Parent = Color3.new(1, 1, 1), 2, holder
+                st.Color, st.Thickness, st.Parent = Color3.new(1, 1, 1), 1, holder
                 local sg = Instance.new("UIGradient")
                 sg.Color, sg.Rotation, sg.Parent = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0, 0, 0)), 45, st
                 slice(holder, origin, half, textScale or 1)
@@ -5981,7 +6004,7 @@ Yqantg.P3D = {}
                 if not pcall(function() g.Parent = CoreGui end) or not g.Parent then
                     g.Parent = LocalPlayer:WaitForChild("PlayerGui")
                 end
-                pieces[n] = { part = p, gui = g, mid = real + Vector2.new(q[1] * half.X, q[2] * half.Y) + half / 2 }
+                pieces[n] = { wave = q[1] + q[2], part = p, gui = g, mid = real + Vector2.new(q[1] * half.X, q[2] * half.Y) + half / 2 }
             end
 
             local T, t = 2.1, 0
@@ -5990,12 +6013,13 @@ Yqantg.P3D = {}
                 local px = 2 * DIST * math.tan(math.rad(cam.FieldOfView) / 2) / v.Y
                 local base = surface and pose or cam.CFrame * CFrame.new(0, 0, -DIST)
                 for n, pc in ipairs(pieces) do
-                    local x = math.clamp((t - (n - 1) * 0.07) / (T - 0.21), 0, 1)
-                    local k = 1 - x * x * x * (x * (x * 6 - 15) + 10)   -- smootherstep: soft start, soft landing
+                    local x = math.clamp((t - pc.wave * 0.2) / 0.9, 0, 1)
+                    local k = (1 - x) ^ 4                    -- snaps in, settles crisply
                     local home = Vector3.new((pc.mid.X - v.X / 2) * px, (v.Y / 2 - pc.mid.Y) * px, 0)
-                    local swirl = CFrame.Angles(0, 0, k * 2.4):VectorToWorldSpace(home * (1 + 2.2 * k))
+                    pc.gui.Enabled = x > 0
                     pc.part.Size = Vector3.new(half.X * px, half.Y * px, 0.05)
-                    pc.part.CFrame = base * CFrame.new(swirl + Vector3.new(0, 0, k)) * CFrame.Angles(0, k * 1.3, k * 2.6)
+                    pc.part.CFrame = base * CFrame.new(home + Vector3.new(0, -k * 0.5, k * 1.6))
+                        * CFrame.Angles(k * 0.5, k * math.rad(88), 0)
                 end
                 -- clamp the step so one slow frame cannot make the pieces jump
                 t = t + math.min(RunService.RenderStepped:Wait(), 1 / 30)
@@ -6121,6 +6145,31 @@ Yqantg.FX3D = {}
         shards(x, y, 42, h, 1.1, 9)
     end
 
+    -- three random ways to fold into the mini avatar
+    local function fold(x, y)
+        local v = workspace.CurrentCamera.ViewportSize
+        local tx, ty, kind = 40, v.Y / 2, math.random(3)
+        for i = 1, 40 do
+            local ox, oy = (math.random() - 0.5) * v.X * 0.5, (math.random() - 0.5) * v.Y * 0.7
+            spawnFx(Vector3.one * 0.05, i % 3 == 0 and BLUE or WHITE3, 0.75, function(p, k, cf)
+                local q = k * k
+                local sx, sy = x + ox + (tx - x - ox) * q, y + oy + (ty - y - oy) * q
+                if kind == 1 then              -- vortex
+                    sx, sy = sx + math.cos(k * 9 + i) * (1 - k) * 130, sy + math.sin(k * 9 + i) * (1 - k) * 130
+                elseif kind == 2 then          -- arc
+                    sy = sy - math.sin(k * math.pi) * (90 + i * 5)
+                else                           -- glitch streaks
+                    sy = y + oy + (ty - y - oy) * math.clamp(k * 2 - 1, 0, 1)
+                end
+                local c, px = at(sx, sy, D)
+                p.Size = Vector3.new(kind == 3 and 60 * (1 - k) + 6 or 11, kind == 3 and 3 or 11, 3) * px
+                p.CFrame = cf * c * CFrame.Angles(0, 0, kind == 3 and 0 or k * 8 + i)
+                p.Transparency = k ^ 4
+            end, i * 0.006)
+        end
+        ringFx(tx, ty, 120, 10, 0.5, WHITE3, 0.6)
+    end
+
     local function step(dt)
         local cam = workspace.CurrentCamera
         if not cam or not folder then return end
@@ -6140,7 +6189,7 @@ Yqantg.FX3D = {}
             shown = on
             local x, y = middle()
             local h = cam.ViewportSize.Y
-            if on then ringFx(x, y, h * 0.1, h * 0.8, 0.6, CYAN) else shards(x, y, 36, h * 0.8, 0.8, 11) end
+            if on then ringFx(x, y, h * 0.1, h * 0.8, 0.6, CYAN) elseif not Yqantg.P3D.isVeiled() then fold(x, y) end
         end
         fade = math.clamp(fade + (on and dt * 2 or -dt * 4), 0, 1)
         local see = 1 - fade
@@ -6249,7 +6298,7 @@ function Yqantg:CreateWindow(cfg)
     Yqantg.FX3D.start(Root)
     task.delay(4, function()
         if not Yqantg._unloaded then
-            Yqantg:Notify({ Title = "BẢN 3D #10", Content = Yqantg.Live3D and "Menu 3D: BẬT" or "Menu 3D: TẮT", Type = "Info" })
+            Yqantg:Notify({ Title = "BẢN 3D #12", Content = Yqantg.Live3D and "Menu 3D: BẬT" or "Menu 3D: TẮT", Type = "Info" })
         end
     end)
     local shFar  = softShadow(Root, { offset = 16, spread = 76, transparency = 0.5, z = 0 })
@@ -7439,6 +7488,128 @@ function Yqantg:CreateWindow(cfg)
     end
     scrim.MouseButton1Click:Connect(function() setPanel(false) end)
     pClose.MouseButton1Click:Connect(function() Yqantg:_sfx("Click"); setPanel(false) end)
+
+    ------------------------------------------------ 3 dots: 3D styles + split layouts, auto save
+    ;(function()
+        local layouts = { "1 khối", "3 khối", "4 khối · phải", "4 khối · trái", "4 khối · dưới" }
+        local outline = {}
+        for n, f in ipairs({ top, side, content }) do
+            outline[n] = create("UIStroke", { Thickness = 1.4, Color = Color3.fromRGB(200, 200, 206), Enabled = false,
+                ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = f })
+        end
+        local old = { main = Main.BackgroundTransparency, content = content.BackgroundTransparency,
+            side = side.Position, cpos = content.Position, clip = Main.ClipsDescendants }
+
+        local dock = create("Frame", { BackgroundColor3 = Color3.fromRGB(12, 12, 14), BorderSizePixel = 0, Visible = false, ZIndex = 8, Parent = Root })
+        create("UICorner", { CornerRadius = UDim.new(0, 12), Parent = dock })
+        create("UIStroke", { Thickness = 1.4, Color = Color3.fromRGB(200, 200, 206), Parent = dock })
+        local list = create("UIListLayout", { Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center,
+            VerticalAlignment = Enum.VerticalAlignment.Center, Parent = dock })
+
+        local function setLayout(n)
+            n = layouts[n] and n or 1
+            Yqantg.Layout3D = n
+            local split = n > 1
+            Main.BackgroundTransparency = split and 1 or old.main
+            Main.ClipsDescendants = not split and old.clip
+            slab.Visible, slab2.Visible, glow.Enabled = not split, not split, not split
+            side.Position = split and UDim2.fromOffset(-14, 12) or old.side
+            content.Position = split and UDim2.new(old.cpos.X.Scale, old.cpos.X.Offset, 0, 12) or old.cpos
+            content.BackgroundColor3 = resolve("Panel")
+            content.BackgroundTransparency = split and 0.04 or old.content
+            for _, o in ipairs(outline) do o.Enabled = split end
+            dock.Visible = n > 2 and not Window.Minimized
+            local under = n == 5
+            list.FillDirection = under and Enum.FillDirection.Horizontal or Enum.FillDirection.Vertical
+            dock.Size = under and UDim2.fromOffset(250, 44) or UDim2.fromOffset(58, 190)
+            dock.AnchorPoint = Vector2.new(under and .5 or (n == 4 and 1 or 0), 0)
+            dock.Position = under and UDim2.new(.5, 0, 1, 20) or (n == 4 and UDim2.fromOffset(-26, TOP + 12) or UDim2.new(1, 12, 0, TOP + 12))
+        end
+
+        local function dockButton(label, fn)
+            local b = create("TextButton", { Size = UDim2.fromOffset(52, 38), BackgroundColor3 = Color3.fromRGB(34, 34, 38),
+                BorderSizePixel = 0, Text = label, TextSize = 11, Font = Enum.Font.GothamBold,
+                TextColor3 = Color3.new(1, 1, 1), ZIndex = 9, Parent = dock })
+            create("UICorner", { CornerRadius = UDim.new(0, 8), Parent = b })
+            b.MouseButton1Click:Connect(fn)
+        end
+        dockButton("Kiểu", function() Yqantg.Style3D = (Yqantg.Style3D or 1) % #Yqantg.P3D.styles + 1 end)
+        dockButton("Khối", function() setLayout((Yqantg.Layout3D or 1) % #layouts + 1) end)
+        dockButton("Cỡ", function() setScale(Window._scale >= 1.1 and 0.6 or Window._scale + 0.1) end)
+        dockButton("Thu", function() Window:Toggle() end)
+
+        local menu = create("ScrollingFrame", { Visible = false, ZIndex = 60, BorderSizePixel = 0, BackgroundColor3 = Color3.fromRGB(10, 10, 12),
+            AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, TOP + 4), Size = UDim2.new(0, 280, 1, -TOP - 12),
+            ScrollBarThickness = 3, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), Parent = Main })
+        create("UIStroke", { Thickness = 1.4, Color = Color3.fromRGB(200, 200, 206), Parent = menu })
+        create("UIGridLayout", { CellSize = UDim2.fromOffset(130, 30), CellPadding = UDim2.fromOffset(6, 6),
+            SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center, Parent = menu })
+        local order, marks = 0, {}
+        local function mark()
+            for b, isOn in pairs(marks) do
+                local on = isOn()
+                b.BackgroundColor3 = on and Color3.fromRGB(240, 240, 242) or Color3.fromRGB(32, 32, 36)
+                b.TextColor3 = on and Color3.new(0, 0, 0) or Color3.new(1, 1, 1)
+            end
+        end
+        local function item(label, isOn, pick)
+            order = order + 1
+            local b = create("TextButton", { LayoutOrder = order, ZIndex = 61, BorderSizePixel = 0, AutoButtonColor = false,
+                Text = label, TextSize = 12, Font = Enum.Font.GothamBold, Parent = menu })
+            create("UICorner", { CornerRadius = UDim.new(0, 7), Parent = b })
+            marks[b] = isOn
+            b.MouseButton1Click:Connect(function() pick(); mark() end)
+        end
+        for n, st in ipairs(Yqantg.P3D.styles) do
+            item(st[1], function() return (Yqantg.Style3D or 1) == n end, function() Yqantg.Style3D = n end)
+        end
+        for n, name in ipairs(layouts) do
+            item("▣ " .. name, function() return (Yqantg.Layout3D or 1) == n end, function() setLayout(n) end)
+        end
+
+        local dots = topButton(42)
+        for x = -6, 6, 6 do bar(dots, x, 0, 3, 3) end
+        dots.MouseButton1Click:Connect(function() menu.Visible = not menu.Visible; mark() end)
+
+        -- auto save / auto load: poll, so every control is covered
+        local path = Yqantg.ConfigFolder .. "/ui_settings.json"
+        local keys = { "Depth", "Parallax", "BlurEnabled", "SoundEnabled", "PhysicsUI", "RandomFX", "RandomFXHover",
+            "SoundVolume", "BlockInput", "Tooltips", "AutoClean", "AutoCleanInterval", "Effects3D", "Style3D", "Layout3D" }
+        local function snapshot()
+            local d = { theme = Yqantg.CurrentTheme, scale = Window._scale, bg = Window._bgAlpha }
+            for _, k in ipairs(keys) do d[k] = Yqantg[k] end
+            return d
+        end
+        local function same(a, b)
+            for k, v in pairs(a) do if b[k] ~= v then return false end end
+            for k, v in pairs(b) do if a[k] ~= v then return false end end
+            return true
+        end
+        task.spawn(function()
+            task.wait(0.2)
+            local ok, d = pcall(function() return HttpService:JSONDecode(Compat.readfile(path)) end)
+            if ok and type(d) == "table" then
+                for _, k in ipairs(keys) do if d[k] ~= nil then Yqantg[k] = d[k] end end
+                if d.theme then Yqantg:SetTheme(d.theme) end
+                if d.scale then setScale(d.scale) end
+                if d.bg then Window:SetBackgroundTransparency(d.bg) end
+                Yqantg:SetDepth(Yqantg.Depth)
+                Yqantg:_syncBlur()
+                for _, f in ipairs(refreshers) do pcall(f) end
+            end
+            setLayout(Yqantg.Layout3D or 1)
+            local last = snapshot()
+            while not Yqantg._unloaded and Root.Parent do
+                task.wait(1)
+                local now = snapshot()
+                dock.Visible = (Yqantg.Layout3D or 1) > 2 and not Window.Minimized
+                if not same(now, last) then
+                    last = now
+                    pcall(function() Compat.writefile(path, HttpService:JSONEncode(now)) end)
+                end
+            end
+        end)
+    end)()
 
     ------------------------------------------------ window methods (3D open / close)
     local popItems, hdrBtns = {}, {}
