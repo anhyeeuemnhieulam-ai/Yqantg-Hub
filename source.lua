@@ -6293,9 +6293,9 @@ Yqantg.HexUI = {}
             local center = cf.Position
             local pivot = model:GetPivot()
             cam.CFrame = CFrame.lookAt(center + face * dist, center)
-            local last
-            animate(view, function(t)
-                local dt = t - (last or t); last = t
+            -- own loop: animate() drops anything outside self._gui (the 3D panel is a SurfaceGui)
+            connect(RunService.Heartbeat, function(dt)
+                if not model.Parent then return end
                 if not dragging then ang = ang + math.rad(40) * dt end   -- full 360 spin
                 model:PivotTo(CFrame.new(center) * CFrame.Angles(0, ang, 0) * CFrame.new(-center) * pivot)
             end)
