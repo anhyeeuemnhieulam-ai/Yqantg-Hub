@@ -2271,6 +2271,13 @@ end
 -- for backwards compatibility: it just waits for the intro to end.
 ----------------------------------------------------------------------
 local Intro = { running = false, done = false }
+local MENU_BG, INTRO_BG = 99906811224227, 87857413763120
+
+local function art(parent, id, z, transparency)
+    return create("ImageLabel", { Name = "Art", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = z,
+        Image = "rbxthumb://type=Asset&id=" .. id .. "&w=420&h=420", ImageTransparency = transparency,
+        ScaleType = Enum.ScaleType.Crop, Parent = parent })
+end
 
 local function playIntro(self)
     if Intro.running or Intro.done then return end
@@ -2302,6 +2309,10 @@ local function playIntro(self)
         if not self.CurrentTheme or self.CurrentTheme ~= "Hex HUD" then self:SetTheme("Hex HUD") end
         local root = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
             BorderSizePixel = 0, Active = true, Parent = g })
+        art(root, INTRO_BG, -3, .3)
+        for _, o in ipairs({ {-5,0}, {5,0}, {0,-5}, {0,5}, {-4,-4}, {4,4}, {-4,4}, {4,-4} }) do
+            art(root, INTRO_BG, -2, .82).Position = UDim2.fromOffset(o[1], o[2])
+        end
         local drops = {}                               -- thin streaks of light falling in the dark
         for i = 1, 30 do
             local d = create("Frame", { Size = UDim2.fromOffset(1, math.random(30, 120)), BorderSizePixel = 0,
@@ -2322,6 +2333,7 @@ local function playIntro(self)
         local sc = create("UIScale", { Scale = base * .9, Parent = win })
         H.scale = sc
         create("UIStroke", { Color = WHITE, Thickness = 1, Transparency = .6, Parent = win })
+        art(win, MENU_BG, -1, .45)
         H.frame(win, 72)
 
         local blocks = {}                              -- { object, dx, dy }, revealed one by one
@@ -6908,6 +6920,7 @@ function Yqantg:CreateWindow(cfg)
     if Yqantg.Hex then
         Yqantg.HexUI.header(top, Root, avatar, title, subtitle, subDot, gearBtn)
         Yqantg.HexUI.frame(Main, TOP)
+        art(Main, MENU_BG, -1, .45)
     end
 
     -- shimmering line under the topbar
