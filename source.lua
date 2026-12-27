@@ -541,6 +541,14 @@ end
 
 -- backdrop blur
 function Yqantg:_blur(size)
+    if self.Panel3D then
+        local on = self.BlurEnabled and (size or 0) > 0
+        if on and not (self._dof and self._dof.Parent) then
+            self._dof = create("DepthOfFieldEffect", { FocusDistance = 6, InFocusRadius = 3, NearIntensity = 0,
+                FarIntensity = 0.8, Parent = game:GetService("Lighting") })
+        end
+        if self._dof then self._dof.Enabled = on and true or false end
+    end
     if not self.BlurEnabled or self.Panel3D then size = 0 end
     if not self._blurFx or not self._blurFx.Parent then
         local b = Instance.new("BlurEffect")
@@ -1523,7 +1531,7 @@ function Yqantg:_startAnimator()
             clean = 0
             for i = #ANIM, 1, -1 do
                 local e = ANIM[i]
-                if e.dead or (self._gui and not e.inst:IsDescendantOf(self._gui)) then table.remove(ANIM, i) end
+                if e.dead or not e.inst:FindFirstAncestorWhichIsA("LayerCollector") then table.remove(ANIM, i) end
             end
         end
     end)
@@ -2289,145 +2297,128 @@ local function playIntro(self)
         pcall(function() s:Play() end)
     end
 
-    local function body()
-        local W_, H_ = 720, 440
-        local INK, LINE, GREY = Color3.fromRGB(7, 7, 9), Color3.new(1, 1, 1), Color3.fromRGB(135, 135, 145)
-        local function box(parent, x, y, w, h, color, tr, z)
-            return create("Frame", { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BorderSizePixel = 0,
-                BackgroundColor3 = color, BackgroundTransparency = tr or 0, ZIndex = z or 1, Parent = parent })
-        end
-        local function label(parent, str, size, x, y, w, color, font, z)
-            return create("TextLabel", { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, size + 6), BackgroundTransparency = 1,
-                Text = str, TextSize = size, Font = font or Enum.Font.GothamBold, TextColor3 = color or LINE,
-                TextXAlignment = Enum.TextXAlignment.Left, ZIndex = z or 4, Parent = parent })
-        end
-        local root = box(g, 0, 0, 0, 0, Color3.new(0, 0, 0))
-        root.Size, root.Active, root.ClipsDescendants = UDim2.fromScale(1, 1), true, true
-
-        -- thin streaks of light falling in the dark
-        local drops = {}
-        for i = 1, 36 do
-            local d = box(root, 0, 0, 1, math.random(30, 120), LINE, math.random(70, 92) / 100)
+    local function body()                              -- the intro IS the menu: built with the real HexUI parts
+        local H = Yqantg.HexUI
+        if not self.CurrentTheme or self.CurrentTheme ~= "Hex HUD" then self:SetTheme("Hex HUD") end
+        local root = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
+            BorderSizePixel = 0, Active = true, Parent = g })
+        local drops = {}                               -- thin streaks of light falling in the dark
+        for i = 1, 30 do
+            local d = create("Frame", { Size = UDim2.fromOffset(1, math.random(30, 120)), BorderSizePixel = 0,
+                BackgroundColor3 = WHITE, BackgroundTransparency = math.random(75, 93) / 100, Parent = root })
             drops[i] = { f = d, x = math.random(), y = math.random(), v = .15 + math.random() * .5 }
         end
 
+        -- same size / scale as the real window, so the dissolve lines up
         local cam0 = workspace.CurrentCamera
         local vp = cam0 and cam0.ViewportSize or Vector2.new(1280, 720)
-        local k = math.min(vp.X / (W_ + 30), vp.Y / (H_ + 30), 1.35)
-        local win = box(root, 0, 0, W_, 2, INK)
-        win.AnchorPoint, win.Position, win.ClipsDescendants = Vector2.new(.5, .5), UDim2.fromScale(.5, .5), true
-        win.Size = UDim2.fromOffset(0, 2)
-        create("UIScale", { Scale = k, Parent = win })
-        create("UIStroke", { Color = LINE, Thickness = 1, Transparency = .35, Parent = win })
+        local base = math.clamp(math.min(vp.X / 760, vp.Y / 480), 0.5, 1)
+        base = math.max(0.5, math.floor(base * 20) / 20)
+        base = math.min(base, vp.X * 0.84 / 720, vp.Y * 0.76 / 440)
 
-        -- every panel wipes open from the left
-        local panels = {}
-        local function panel(x, y, w, h, tr)
-            local f = box(win, x, y, 0, h, Color3.fromRGB(17, 17, 21), tr or 0, 2)
-            f.ClipsDescendants = true
-            local edge = box(f, 0, 0, 2, h, LINE, .25, 3)
-            panels[#panels + 1] = function() tween(f, .7, { Size = UDim2.fromOffset(w, h) }, Enum.EasingStyle.Quint) end
-            return f, edge
+        local win = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5),
+            Size = UDim2.fromOffset(720, 440), BorderSizePixel = 0, Parent = root })
+        bind(win, "BackgroundColor3", "Bg")
+        local sc = create("UIScale", { Scale = base * .9, Parent = win })
+        H.scale = sc
+        create("UIStroke", { Color = WHITE, Thickness = 1, Transparency = .6, Parent = win })
+        H.frame(win, 72)
+
+        local blocks = {}                              -- { object, dx, dy }, revealed one by one
+        local function queue(o, dx, dy) o.Visible = false; blocks[#blocks + 1] = { o, o.Position, dx, dy } end
+        local function frame(x, y, w, h, parent)
+            return create("Frame", { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+                BackgroundTransparency = 1, Parent = parent or win })
         end
 
-        local head = panel(10, 10, 700, 60)
-        create("ImageLabel", { Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(44, 44), BackgroundColor3 = INK, ZIndex = 4,
-            Image = "rbxthumb://type=AvatarHeadShot&id=" .. LocalPlayer.UserId .. "&w=150&h=150", Parent = head })
-        label(head, "Y Q A N T G   H U B", 20, 70, 9, 320, LINE, Enum.Font.Bodoni)
-        label(head, "Library V" .. tostring(self.Version), 11, 70, 36, 320, GREY)
-        label(head, "ID " .. LocalPlayer.UserId, 11, 560, 24, 130, GREY)
-        for i, name in ipairs({ "INFO", "MAIN", "MORE", "DEV", "CONFIG", "CONSOLE" }) do
-            local tab = panel(10, 80 + (i - 1) * 54, 150, 46, i == 1 and 0 or .45)
-            label(tab, name, 13, 20, 13, 120, i == 1 and LINE or GREY)
-        end
-        local stage = panel(170, 80, 350, 316, .35)
-        local info = {
-            { "PLAYER", LocalPlayer.DisplayName }, { "USERNAME", "@" .. LocalPlayer.Name },
-            { "ACCOUNT AGE", LocalPlayer.AccountAge .. " days" }, { "VERSION", "V" .. tostring(self.Version) },
-        }
-        for i, v in ipairs(info) do
-            local c = panel(530, 80 + (i - 1) * 80, 180, 72)
-            label(c, v[1], 10, 16, 14, 160, GREY)
-            label(c, v[2], 16, 16, 34, 160)
-        end
-        local status = label(win, "", 11, 172, 404, 350, GREY, Enum.Font.Code)
-        box(win, 170, 428, 540, 1, LINE, .85, 2)
-        local bar = box(win, 170, 428, 0, 1, LINE, 0, 3)
+        -- header (identical to the menu)
+        local top = frame(0, 0, 720, 72)
+        local avatar = create("ImageLabel", { BorderSizePixel = 0, Parent = top,
+            Image = "rbxthumb://type=AvatarHeadShot&id=" .. LocalPlayer.UserId .. "&w=150&h=150" })
+        bind(avatar, "BackgroundColor3", "Element")
+        create("UICorner", { Parent = avatar })
+        local title = text(top, "Yqantg Hub", 19, "Text", Enum.Font.GothamBold)
+        local subtitle = text(top, LocalPlayer.Name, 11, "SubText", Enum.Font.Gotham)
+        local dot = create("Frame", { Size = UDim2.fromOffset(6, 6), BorderSizePixel = 0, Parent = top })
+        create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = dot })
+        bind(dot, "BackgroundColor3", "Accent")
+        local gear = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5),
+            Size = UDim2.fromOffset(32, 32), BorderSizePixel = 0, Parent = top })
+        bind(gear, "BackgroundColor3", "Element")
+        create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = gear })
+        local cog = text(gear, utf8.char(0x2699), 18, "Text", Enum.Font.GothamBold)
+        cog.Size, cog.TextXAlignment, cog.ZIndex = UDim2.fromScale(1, 1), Enum.TextXAlignment.Center, 5
+        H.header(top, win, avatar, title, subtitle, dot, gear)
+        queue(top, 0, -30)
 
-        local ghost = label(stage, "V4", 170, 62, 60, 300, LINE, Enum.Font.Bodoni, 3)
-        ghost.TextTransparency = .93
-        local view = create("ViewportFrame", { Size = UDim2.fromOffset(350, 316), BackgroundTransparency = 1, ZIndex = 4,
-            Ambient = Color3.fromRGB(10, 10, 13), LightColor = LINE, LightDirection = Vector3.new(-1, -.15, .25), Parent = stage })
-        local eye = create("Camera", { FieldOfView = 32, Parent = view })
-        view.CurrentCamera = eye
-
-        local t1 = os.clock()
-        while not LocalPlayer.Character and os.clock() - t1 < 3 do task.wait(.1) end
-        task.wait(.6)
-        local model
-        pcall(function()
-            local ch = LocalPlayer.Character
-            local old = ch.Archivable
-            ch.Archivable = true
-            model = ch:Clone()
-            ch.Archivable = old
-        end)
-        if not model then pcall(function() model = Players:CreateHumanoidModelFromUserId(LocalPlayer.UserId) end) end
-        local center, size, face = Vector3.zero, Vector3.new(4, 5.5, 2), Vector3.new(0, 0, -1)
-        if model then
-            for _, d in ipairs(model:GetDescendants()) do
-                if d:IsA("BaseScript") or d:IsA("Sound") then d:Destroy()
-                elseif d:IsA("BasePart") then d.Anchored = true end
-            end
-            local hum = model:FindFirstChildOfClass("Humanoid")
-            if hum then hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None end
-            model.Parent = view
-            local cf, sz = model:GetBoundingBox()
-            center, size = cf.Position, sz
-            local look = model:GetPivot().LookVector
-            face = Vector3.new(look.X, 0, look.Z).Unit
+        -- hexagonal tabs
+        for i, name in ipairs({ "Info", "Main", "More", "Dev", "Config", "Console" }) do
+            local tab = frame(18, i == 6 and 398 or 80 + (i - 1) * 38, 154, 32)
+            H.tab(tab, name, 154)(i == 1)
+            local lab = text(tab, name, 13, i == 1 and "Text" or "SubText", Enum.Font.GothamBold)
+            lab.Position, lab.Size, lab.ZIndex = UDim2.fromOffset(40, 0), UDim2.new(1, -60, 1, 0), 3
+            queue(tab, -60, 0)
         end
-        local dist = (size.Y / 2) / math.tan(math.rad(16)) * 1.12 + size.Z
 
-        local t0 = os.clock()
+        -- the real Info board: welcome card, owner, socials, hologram pad + your 3D avatar
+        local page = frame(188, 82, 520, 262)
+        H.info({ Body = page })
+        queue(page, 50, 0)
+
+        -- stats plates
+        local values = {}
+        for i, name in ipairs({ "FPS", "PLAYERS", "ACCOUNT AGE" }) do
+            local plate = frame(188 + (i - 1) * 176, 354, 168, 52)
+            H.poly(plate, 168, 52, { { 0, 14, 0 }, { 1, 0, 0 }, { 1, -14, 1 }, { 0, 0, 1 } }, { z = 1 })
+            local t = text(plate, name, 9, "Accent", Enum.Font.GothamBold)
+            t.Position, t.Size, t.ZIndex = UDim2.fromOffset(22, 7), UDim2.fromOffset(130, 12), 3
+            local v = text(plate, "--", 19, "Text", Enum.Font.GothamBlack)
+            v.Position, v.Size, v.ZIndex = UDim2.fromOffset(22, 21), UDim2.fromOffset(130, 24), 3
+            values[i] = v
+            queue(plate, 0, 30)
+        end
+        values[2].Text = #Players:GetPlayers() .. "/" .. Players.MaxPlayers
+        values[3].Text = LocalPlayer.AccountAge .. " days"
+
+        local status = text(win, "", 10, "SubText", Enum.Font.Code)
+        status.Position, status.Size = UDim2.fromOffset(188, 414), UDim2.fromOffset(300, 14)
+        local bar = create("Frame", { Position = UDim2.fromOffset(188, 431), Size = UDim2.fromOffset(0, 2),
+            BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = win })
+
+        local t0, frames = os.clock(), 0
         skipConn = UserInputService.InputBegan:Connect(function(i)
             local t = i.UserInputType
             if os.clock() - t0 > .8 and (t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1
                 or t == Enum.UserInputType.Keyboard) then skip = true end
         end)
-        conn = RunService.RenderStepped:Connect(function()
+        conn = RunService.RenderStepped:Connect(function(dt)
             local t = os.clock() - t0
-            local p = math.clamp((t - 1) / 3.2, 0, 1)
-            local ang = math.pi * 2 * (1 - p * p * p * (p * (p * 6 - 15) + 10))   -- one slow turn, ends facing you
-            local dir = CFrame.Angles(0, ang, 0):VectorToWorldSpace(face)
-            eye.CFrame = CFrame.lookAt(center + dir * dist, center)
-            for _, d in ipairs(drops) do
-                d.f.Position = UDim2.fromScale(d.x, (d.y + t * d.v) % 1.2 - .2)
-            end
+            frames = frames + 1
+            if frames % 15 == 0 then values[1].Text = tostring(math.floor(1 / math.max(dt, 1e-3))) end
+            for _, d in ipairs(drops) do d.f.Position = UDim2.fromScale(d.x, (d.y + t * d.v) % 1.2 - .2) end
         end)
 
-        -- a single line, then the window opens
-        sfx("Slash", .5, .5)
-        tween(win, .5, { Size = UDim2.fromOffset(W_, 2) }, Enum.EasingStyle.Quint)
-        task.wait(.5)
-        tween(win, .7, { Size = UDim2.fromOffset(W_, H_) }, Enum.EasingStyle.Quint)
-        sfx("Impact", .8, .7)
-
-        local shown, lit = 0, false
+        local shown = 0
+        local function reveal()
+            shown = shown + 1
+            local q = blocks[shown]
+            local o, home = q[1], q[2]
+            o.Position = home + UDim2.fromOffset(q[3], q[4])
+            o.Visible = true
+            tween(o, .65, { Position = home }, Enum.EasingStyle.Quint)
+        end
+        sfx("Slash", .5, .6)
+        tween(sc, .9, { Scale = base }, Enum.EasingStyle.Quint)
+        sfx("Impact", .7, .7)
         while not skip and os.clock() - t0 < DUR do
             local t = os.clock() - t0
-            while shown < #panels and t > 1 + shown * .13 do
-                shown = shown + 1
-                panels[shown]()
-                sfx("Shard", .2, 1.2)
-            end
-            if t > 2.4 and not lit then lit = true; tween(view, 1.5, { Ambient = Color3.fromRGB(80, 80, 90) }) end
-            local a = math.clamp((t - 1) / (DUR - 1.6), 0, 1)
-            bar.Size = UDim2.fromOffset(540 * a, 1)
+            while shown < #blocks and t > .35 + shown * .14 do reveal(); sfx("Shard", .2, 1.2) end
+            local a = math.clamp(t / (DUR - .5), 0, 1)
+            bar.Size = UDim2.fromOffset(520 * a, 2)
             status.Text = a < 1 and ("> loading " .. math.floor(a * 100) .. "%") or ("> welcome, " .. LocalPlayer.DisplayName)
             RunService.Heartbeat:Wait()
         end
-
+        while shown < #blocks do reveal() end
         sfx("Slash", .9, .8)
     end
 
@@ -2452,7 +2443,6 @@ local function playIntro(self)
                 if o:IsA("ImageLabel") or o:IsA("ViewportFrame") then props[#props + 1] = "ImageTransparency" end
                 if o:IsA("UIStroke") then props[#props + 1] = "Transparency" end
                 for _, p in ipairs(props) do items[#items + 1] = { o, p, o[p] } end
-                if o:IsA("UIScale") then tween(o, .9, { Scale = o.Scale * 1.12 }, Enum.EasingStyle.Sine) end
             end
             local s0, x = os.clock(), 0
             repeat
@@ -2789,6 +2779,7 @@ function Yqantg:_queueAuto()
 end
 
 function Yqantg:Unload()
+    if self._dof then self._dof:Destroy(); self._dof = nil end
     self._unloaded = true
     for _, c in ipairs(self._conns) do pcall(function() c:Disconnect() end) end
     self._conns, self._themed, self._refresh = {}, {}, {}
@@ -2888,7 +2879,7 @@ function Yqantg:Clean(onStep, delay)
             end
             for i = #ANIM, 1, -1 do
                 local e = ANIM[i]
-                if e.dead or (self._gui and not e.inst:IsDescendantOf(self._gui)) then table.remove(ANIM, i) end
+                if e.dead or not e.inst:FindFirstAncestorWhichIsA("LayerCollector") then table.remove(ANIM, i) end
             end
             for inst in pairs(ROWPOP) do
                 if not inst:IsDescendantOf(game) then ROWPOP[inst] = nil end
@@ -5503,10 +5494,15 @@ Yqantg.P3D = {}
             my = math.clamp(m.Y / vp.Y - 0.5, -0.5, 0.5)
         end
         local k = Yqantg.Depth
+        P.zoom = (P.zoom or 0) + ((math.clamp(k, 0, 1.5) - 1) * 0.8 - (P.zoom or 0)) * math.min(dt * 10, 1)
+        if Yqantg.Parallax and not UserInputService.MouseEnabled and Yqantg.Style3D ~= 12 then
+            mx, my = math.sin(os.clock() * 0.7) * 0.22, math.cos(os.clock() * 0.5) * 0.14    -- no cursor: gentle float
+        end
         local cf = cam.CFrame
-            * CFrame.new(0, 0, -DIST - (1 - e) * 3)
+            * CFrame.new(0, 0, -DIST + P.zoom - (1 - e) * 3)
             * CFrame.Angles(0, math.rad((1 - e) * 65), 0)
             * CFrame.new():Lerp((P.styles[Yqantg.Style3D or 1] or P.styles[1])[2](os.clock(), mx, my), math.clamp(k, 0, 1.5))
+            * CFrame.Angles(Yqantg.Parallax and -my * 0.12 or 0, Yqantg.Parallax and -mx * 0.18 or 0, 0)
         pose = cf
         panel.CFrame = veiled and cf * CFrame.new(0, 0, 200) or cf
 
@@ -7279,7 +7275,7 @@ function Yqantg:CreateWindow(cfg)
 
     -- INTERFACE
     local uiCard = card("INTERFACE")
-    sliderRow(uiCard, "UI scale", 0.5, 1.5, 0.05, function() return Window._scale end, setScale, pct, true)
+    sliderRow(uiCard, "UI scale", 0.5, 1.5, 0.05, function() return Window._scale end, setScale, pct)
     sliderRow(uiCard, "3D depth", 0, 1.5, 0.05, function() return Yqantg.Depth end, function(v) Yqantg:SetDepth(v) end, pct)
     toggleRow(uiCard, "3D parallax", function() return Yqantg.Parallax end, function(b) Yqantg.Parallax = b end)
     toggleRow(uiCard, "Backdrop blur", function() return Yqantg.BlurEnabled end, function(b) Yqantg.BlurEnabled = b; Yqantg:_syncBlur() end)
