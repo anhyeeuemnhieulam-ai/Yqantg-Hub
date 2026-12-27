@@ -542,12 +542,29 @@ end
 -- backdrop blur
 function Yqantg:_blur(size)
     if self.Panel3D then
-        local on = self.BlurEnabled and (size or 0) > 0
-        if on and not (self._dof and self._dof.Parent) then
-            self._dof = create("DepthOfFieldEffect", { FocusDistance = 6, InFocusRadius = 3, NearIntensity = 0,
-                FarIntensity = 0.8, Parent = game:GetService("Lighting") })
+        -- cinematic focus: the world melts out of focus and loses colour; closing brings it back slowly
+        local on = (self.BlurEnabled and (size or 0) > 0) and true or false
+        local L = game:GetService("Lighting")
+        if on then
+            if not (self._dof and self._dof.Parent) then
+                self._dof = create("DepthOfFieldEffect", { FocusDistance = 6, InFocusRadius = 3, NearIntensity = 0,
+                    FarIntensity = 0, Parent = L })
+            end
+            if not (self._cc and self._cc.Parent) then self._cc = create("ColorCorrectionEffect", { Parent = L }) end
+            self._dof.Enabled, self._cc.Enabled = true, true
         end
-        if self._dof then self._dof.Enabled = on and true or false end
+        local dof, cc, t = self._dof, self._cc, on and 0.8 or 1.2
+        if dof then tween(dof, t, { FarIntensity = on and 1 or 0 }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut) end
+        if cc then
+            local tw = tween(cc, t, { Brightness = on and -0.08 or 0, Contrast = on and 0.08 or 0,
+                Saturation = on and -0.65 or 0 }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+            tw.Completed:Connect(function(state)
+                if not on and state == Enum.PlaybackState.Completed then
+                    cc.Enabled = false
+                    if dof then dof.Enabled = false end
+                end
+            end)
+        end
     end
     if not self.BlurEnabled or self.Panel3D then size = 0 end
     if not self._blurFx or not self._blurFx.Parent then
@@ -2410,21 +2427,48 @@ local function playIntro(self)
             for _, d in ipairs(drops) do d.f.Position = UDim2.fromScale(d.x, (d.y + t * d.v) % 1.2 - .2) end
         end)
 
+        -- soft fade: hide an object tree now, return a function that fades it back in
+        local function fader(obj, skipSet)
+            local items = {}
+            local function add(o)
+                if skipSet and skipSet[o] then return end
+                local props = {}
+                if o:IsA("GuiObject") then props[#props + 1] = "BackgroundTransparency" end
+                if o:IsA("TextLabel") or o:IsA("TextButton") then props[#props + 1] = "TextTransparency" end
+                if o:IsA("ImageLabel") or o:IsA("ViewportFrame") then props[#props + 1] = "ImageTransparency" end
+                if o:IsA("UIStroke") then props[#props + 1] = "Transparency" end
+                for _, p in ipairs(props) do
+                    if o[p] < 1 then items[#items + 1] = { o, p, o[p] }; o[p] = 1 end
+                end
+                for _, c in ipairs(o:GetChildren()) do add(c) end
+            end
+            add(obj)
+            return function(dur)
+                for _, it in ipairs(items) do tween(it[1], dur, { [it[2]] = it[3] }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut) end
+            end
+        end
+        local isBlock = {}
+        for _, q in ipairs(blocks) do isBlock[q[1]] = true; q[5] = fader(q[1]) end
+        local backdrop = fader(root, isBlock)          -- screen, artwork and empty window
+
         local shown = 0
         local function reveal()
             shown = shown + 1
             local q = blocks[shown]
             local o, home = q[1], q[2]
-            o.Position = home + UDim2.fromOffset(q[3], q[4])
+            o.Position = home + UDim2.fromOffset(q[3] * .5, q[4] * .5)
             o.Visible = true
-            tween(o, 1.2, { Position = home }, Enum.EasingStyle.Quint)
+            tween(o, 1.3, { Position = home }, Enum.EasingStyle.Quint)
+            q[5](.9)
         end
         sfx("Slash", .5, .6)
-        tween(sc, 1.6, { Scale = base }, Enum.EasingStyle.Quint)
+        backdrop(1.3)
+        sc.Scale = base * .94
+        tween(sc, 2, { Scale = base }, Enum.EasingStyle.Quint)
         sfx("Impact", .7, .7)
         while not skip and os.clock() - t0 < DUR do
             local t = os.clock() - t0
-            while shown < #blocks and t > .6 + shown * .3 do reveal(); sfx("Shard", .2, 1.2) end
+            while shown < #blocks and t > .9 + shown * .24 do reveal(); sfx("Shard", .2, 1.2) end
             local a = math.clamp(t / (DUR - .5), 0, 1)
             bar.Size = UDim2.fromOffset(520 * a, 2)
             status.Text = a < 1 and ("> loading " .. math.floor(a * 100) .. "%") or ("> welcome, " .. LocalPlayer.DisplayName)
@@ -2792,6 +2836,7 @@ end
 
 function Yqantg:Unload()
     if self._dof then self._dof:Destroy(); self._dof = nil end
+    if self._cc then self._cc:Destroy(); self._cc = nil end
     self._unloaded = true
     for _, c in ipairs(self._conns) do pcall(function() c:Disconnect() end) end
     self._conns, self._themed, self._refresh = {}, {}, {}
@@ -6044,9 +6089,9 @@ Yqantg.HexUI = {}
         for _, c in ipairs(top:GetChildren()) do if c:IsA("UIGradient") then c:Destroy() end end
         local half = function() return root.Size.X.Offset / 2 end
         local _, left = H.poly(top, half() - 66, 54, { { 0, 0, 0 }, { 1, 0, 0 }, { 1, -22, .5 }, { 1, 0, 1 }, { 0, 0, 1 } },
-            { pos = UDim2.fromOffset(32, 9) })
+            { pos = UDim2.fromOffset(32, 9), fade = .4 })
         local right, redrawR = H.poly(top, half() - 86, 54, { { 0, 0, 0 }, { 1, -22, 0 }, { 1, 0, .5 }, { 1, -22, 1 }, { 0, 0, 1 }, { 0, 22, .5 } },
-            { pos = UDim2.new(.5, 36, 0, 9) })
+            { pos = UDim2.new(.5, 36, 0, 9), fade = .4 })
         root:GetPropertyChangedSignal("Size"):Connect(function() left(half() - 66); redrawR(half() - 86) end)
         H.poly(top, 66, 60, AVA, { pos = UDim2.fromOffset(12, 6), line = "Accent", fill = "Panel", thick = 3, z = 1 })
         avatar.Position, avatar.Size, avatar.ZIndex = UDim2.fromOffset(21, 12), UDim2.fromOffset(48, 48), 2
@@ -6138,7 +6183,7 @@ Yqantg.HexUI = {}
 
     -- hexagonal tab button; returns a function that lights it up
     function H.tab(button, name, width)
-        local off = H.poly(button, width, 32, HEXA, { z = 1 })
+        local off = H.poly(button, width, 32, HEXA, { z = 1, fade = .4 })
         local on = H.poly(button, width, 32, HEXA, { fill = "Btn1", line = "Glow1", thick = 2.4, z = 1 })
         on.Visible = false
         tabIcon(button, name)
@@ -6740,7 +6785,7 @@ function Yqantg:CreateWindow(cfg)
         local pst = stroke(pill, "Stroke", 1, 0.4)
         local pbev = bevelGrad(pst)
         local psh = sheen(pill, 0, 215)
-        glassSkin(pill, { grad = psh, stroke = pst, strokeGrad = pbev, strength = 0.9 })   -- capsule = glass
+        if Yqantg.Hex then pill.Visible = false else glassSkin(pill, { grad = psh, stroke = pst, strokeGrad = pbev, strength = 0.9 }) end   -- capsule = glass
         Window._pill = pill; Window._pillGlass = true
         if FL() then
             -- champagne hairline under the title row, fading out at both ends
@@ -6941,7 +6986,7 @@ function Yqantg:CreateWindow(cfg)
         corner(side, 20)
         local sideSt = stroke(side, "Stroke", 1, 0.4)
         local sideBev = bevelGrad(sideSt)
-        glassSkin(side, { grad = sideSh, stroke = sideSt, strokeGrad = sideBev, strength = 0.85 })   -- dock = glass
+        if Yqantg.Hex then sideSt.Enabled = false else glassSkin(side, { grad = sideSh, stroke = sideSt, strokeGrad = sideBev, strength = 0.85 }) end   -- dock = glass
         Window._sideGlass = true
         if FL() then
             local vh = create("Frame", { Position = UDim2.new(0, SIDE - 4, 0, 12), Size = UDim2.new(0, 1, 1, -28), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 2, Parent = Body })
