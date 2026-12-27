@@ -6201,67 +6201,54 @@ Yqantg.HexUI = {}
             Ambient = Color3.fromRGB(175, 165, 205), LightColor = WHITE, LightDirection = Vector3.new(-.4, -.6, -.7), ZIndex = 4, Parent = board })
         local cam = create("Camera", { FieldOfView = 30, Parent = view })
         view.CurrentCamera = cam
-        local world = create("WorldModel", { Parent = view })   -- animations only play inside a WorldModel
-        local drag, lastX, turned = nil, 0, 0
+        -- spinning avatar like the old card: turns by itself, drag to rotate by hand
+        local model, center, ang, drag, lastX = nil, Vector3.zero, 0, nil, 0
         view.Active = true
         view.InputBegan:Connect(function(i) if isPress(i) then drag, lastX = i, i.Position.X end end)
         connect(UserInputService.InputChanged, function(i)
-            if drag and ownsMove(drag, i) then turned = turned + (i.Position.X - lastX) * 0.015; lastX = i.Position.X end
+            if drag and ownsMove(drag, i) then ang = ang + math.rad(i.Position.X - lastX) * 0.9; lastX = i.Position.X end
         end)
         connect(UserInputService.InputEnded, function(i) if drag and ownsEnd(drag, i) then drag = nil end end)
         task.spawn(function()
             local t0 = os.clock()
-            while not LocalPlayer.Character and os.clock() - t0 < 5 do task.wait(.2) end
+            while not LocalPlayer.Character and os.clock() - t0 < 5 do task.wait(0.2) end
             task.wait(1)
-            local ch = LocalPlayer.Character
-            if not ch then return end
-            local live = ch:FindFirstChildOfClass("Humanoid")
-            local r6 = live and live.RigType == Enum.HumanoidRigType.R6
-            -- use the game's own idle / wave when the character has them
-            local function animId(group, fallback)
-                local script = ch:FindFirstChild("Animate")
-                local folder = script and script:FindFirstChild(group)
-                local a = folder and folder:FindFirstChildOfClass("Animation")
-                return a and a.AnimationId or fallback
-            end
-            local idleId = animId("idle", "rbxassetid://" .. (r6 and 180435571 or 507766388))
-            local waveId = animId("wave", "rbxassetid://" .. (r6 and 128777973 or 507770239))
-            local ok, model = pcall(function()
-                local old = ch.Archivable
-                ch.Archivable = true
-                local c = ch:Clone()
-                ch.Archivable = old
-                return c
-            end)
-            if not ok or not model then return end
-            for _, d in ipairs(model:GetDescendants()) do
-                if d:IsA("BaseScript") or d:IsA("Sound") then d:Destroy()
-                elseif d:IsA("BasePart") then d.Anchored = d.Name == "HumanoidRootPart"; d.CanCollide = false end
-            end
-            model.Parent = world
-            model:PivotTo(CFrame.new())
-            local cf, size = model:GetBoundingBox()
-            local dist = size.Y / 2 / math.tan(math.rad(15)) * 1.15 + size.Z
-            local face = model:GetPivot().LookVector
-            local function play(id, looped)
-                local track
-                pcall(function()
-                    local hum = model:FindFirstChildOfClass("Humanoid")
-                    local animator = hum:FindFirstChildOfClass("Animator") or create("Animator", { Parent = hum })
-                    track = animator:LoadAnimation(create("Animation", { AnimationId = id }))
-                    track.Looped = looped
-                    track.Priority = looped and Enum.AnimationPriority.Idle or Enum.AnimationPriority.Action
-                    track:Play(0.2)
+            local src
+            local char = LocalPlayer.Character
+            if char then
+                local ok, c = pcall(function()
+                    local old = char.Archivable
+                    char.Archivable = true
+                    local cl = char:Clone()
+                    char.Archivable = old
+                    return cl
                 end)
-                return track
+                if ok then src = c end
             end
-            play(idleId, true)
-            local nextWave = os.clock() + 2
-            animate(view, function(t)
-                if t > nextWave then nextWave = t + 9; play(waveId, false) end
-                local dir = CFrame.Angles(0, turned + math.sin(t * .6) * .5, 0):VectorToWorldSpace(face)
-                cam.CFrame = CFrame.lookAt(cf.Position + dir * dist, cf.Position)
-            end)
+            if not src then
+                local ok, m = pcall(function() return Players:CreateHumanoidModelFromUserId(LocalPlayer.UserId) end)
+                if ok then src = m end
+            end
+            if not src then return end
+            for _, d in ipairs(src:GetDescendants()) do
+                if d:IsA("BaseScript") or d:IsA("Sound") then d:Destroy()
+                elseif d:IsA("BasePart") then d.Anchored = true; d.CanCollide = false end
+            end
+            local hum = src:FindFirstChildOfClass("Humanoid")
+            if hum then hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None end
+            src.Parent = view
+            src:PivotTo(CFrame.new(0, 0, 0))
+            local cf, size = src:GetBoundingBox()
+            center = cf.Position
+            local dist = (size.Y / 2) / math.tan(math.rad(cam.FieldOfView / 2)) * 1.12 + size.Z
+            cam.CFrame = CFrame.lookAt(center + Vector3.new(0, size.Y * 0.04, -dist), center)
+            model = src
+        end)
+        -- own loop: the shared animator drops effects that live on the 3D menu
+        connect(RunService.Heartbeat, function(dt)
+            if not model or not model.Parent then return end
+            if not drag then ang = ang + math.rad(40) * dt end
+            model:PivotTo(CFrame.new(center) * CFrame.Angles(0, ang, 0) * CFrame.new(-center))
         end)
     end
 end)()
@@ -6299,7 +6286,7 @@ function Yqantg:CreateWindow(cfg)
     Yqantg.FX3D.start(Root)
     task.delay(4, function()
         if not Yqantg._unloaded then
-            Yqantg:Notify({ Title = "BUILD HEX-3", Content = Yqantg.Live3D and "3D menu: ON" or "3D menu: OFF", Type = "Info" })
+            Yqantg:Notify({ Title = "3D EDITION", Content = Yqantg.Live3D and "3D menu: ON" or "3D menu: OFF", Type = "Info" })
         end
     end)
     local shFar  = softShadow(Root, { offset = 16, spread = 76, transparency = 0.5, z = 0 })
