@@ -6299,7 +6299,7 @@ function Yqantg:CreateWindow(cfg)
     Yqantg.FX3D.start(Root)
     task.delay(4, function()
         if not Yqantg._unloaded then
-            Yqantg:Notify({ Title = "3D EDITION", Content = Yqantg.Live3D and "3D menu: ON" or "3D menu: OFF", Type = "Info" })
+            Yqantg:Notify({ Title = "BUILD HEX-3", Content = Yqantg.Live3D and "3D menu: ON" or "3D menu: OFF", Type = "Info" })
         end
     end)
     local shFar  = softShadow(Root, { offset = 16, spread = 76, transparency = 0.5, z = 0 })
