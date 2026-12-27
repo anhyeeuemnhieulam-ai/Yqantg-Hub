@@ -3190,6 +3190,7 @@ function Yqantg:Unload()
     for i = #ANIM, 1, -1 do ANIM[i] = nil end
     self._animConn = nil
     self.P3D.destroy()
+    self.FX3D.stop()
     if self._gui then self._gui:Destroy() end
     if self._blurFx then self._blurFx:Destroy(); self._blurFx = nil end
     self._tip = nil
@@ -5982,6 +5983,7 @@ Yqantg.P3D = {}
             end
 
             local T, t = 2.1, 0
+            Yqantg.FX3D.portal()
             repeat
                 local px = 2 * DIST * math.tan(math.rad(cam.FieldOfView) / 2) / v.Y
                 local base = surface and pose or cam.CFrame * CFrame.new(0, 0, -DIST)
@@ -5998,6 +6000,7 @@ Yqantg.P3D = {}
             until t >= T or not (root and root.Visible)
         end)
         open = 1          -- already in place: skip the swing-in
+        Yqantg.FX3D.impact()
         -- cross-fade: the real window melts in over the joined pieces
         if fade then pcall(fade, 0) end
         P.veil(false)
@@ -6018,6 +6021,197 @@ Yqantg.P3D = {}
         if surface then surface:Destroy() end
         if folder then folder:Destroy() end
         surface, panel, folder, root = nil, nil, nil, nil
+    end
+end)()
+
+----------------------------------------------------------------------
+-- 3D effects show: real parts around the (2D) menu.  Off: Yqantg.Effects3D = false
+----------------------------------------------------------------------
+Yqantg.Effects3D = true
+Yqantg.FX3D = {}
+;(function()
+    local E = Yqantg.FX3D
+    local D = 5                                  -- studs from the camera
+    local CYAN, BLUE, WHITE3 = Color3.fromRGB(70, 210, 255), Color3.fromRGB(60, 110, 255), Color3.fromRGB(225, 248, 255)
+    local folder, root, tapConn
+    local live, rings, gems, motes = {}, {}, {}, {}
+    local shown, fade, nLive = false, 0, 0
+
+    local function part(size, color, shape)
+        local p = Instance.new("Part")
+        p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+        p.Material, p.Color, p.Size = Enum.Material.Neon, color, size
+        if shape then p.Shape = shape end
+        p.Transparency = 1
+        p.Parent = folder
+        return p
+    end
+
+    -- screen pixel -> camera space, plus "studs per pixel" at that depth
+    local function at(x, y, depth)
+        local cam = workspace.CurrentCamera
+        local v = cam.ViewportSize
+        local px = 2 * depth * math.tan(math.rad(cam.FieldOfView) / 2) / v.Y
+        return CFrame.new((x - v.X / 2) * px, (v.Y / 2 - y) * px, -depth), px
+    end
+
+    -- short-lived effect: update(part, progress 0..1, camera cframe)
+    local function spawnFx(size, color, life, update, delay, shape)
+        if not folder or nLive >= 140 then return end
+        nLive = nLive + 1
+        live[{ p = part(size, color, shape), t = -(delay or 0), life = life, update = update }] = true
+    end
+
+    local function ringFx(x, y, r0, r1, life, color, delay)
+        for i = 1, 24 do
+            local a = i / 24 * math.pi * 2
+            spawnFx(Vector3.one * 0.05, color, life, function(p, k, cf)
+                local c, px = at(x, y, D)
+                local r = (r0 + (r1 - r0) * (1 - (1 - k) ^ 3)) * px
+                p.Size = Vector3.new(math.max(r * 0.2, 0.02), 0.025 * (1 - k) + 0.004, 0.02)
+                p.CFrame = cf * c * CFrame.new(math.cos(a) * r, math.sin(a) * r, 0) * CFrame.Angles(0, 0, a + math.pi / 2)
+                p.Transparency = k * k
+            end, delay)
+        end
+    end
+
+    local function shards(x, y, count, reach, life, size)
+        for i = 1, count do
+            local a, v, spin = math.random() * math.pi * 2, 0.35 + math.random() * 0.65, math.random() * 10
+            spawnFx(Vector3.one * 0.05, i % 3 == 0 and WHITE3 or (i % 2 == 0 and CYAN or BLUE), life, function(p, k, cf)
+                local c, px = at(x, y, D)
+                local r = reach * v * (1 - (1 - k) ^ 2) * px
+                p.Size = Vector3.new(size, size * 2.6, size * 0.4) * px * (1 - k)
+                p.CFrame = cf * c * CFrame.new(math.cos(a) * r, math.sin(a) * r - k * k * reach * 0.4 * px, math.sin(spin) * k)
+                    * CFrame.Angles(spin * k, spin * k * 0.7, a)
+                p.Transparency = k
+            end)
+        end
+    end
+
+    local function middle()
+        local v = workspace.CurrentCamera.ViewportSize
+        return v.X / 2, v.Y / 2
+    end
+
+    -- summoning gate: rings closing in + pillars of light, while the 4 pieces fly
+    function E.portal()
+        if Yqantg.Effects3D == false or not folder then return end
+        local x, y = middle()
+        local h = workspace.CurrentCamera.ViewportSize.Y
+        for n = 0, 3 do ringFx(x, y, h * 0.75, h * 0.08, 1.2, n % 2 == 0 and CYAN or BLUE, n * 0.3) end
+        for i = 1, 14 do
+            local ox = (math.random() - 0.5) * h * 1.7
+            spawnFx(Vector3.one * 0.05, i % 2 == 0 and CYAN or BLUE, 1.1, function(p, k, cf)
+                local c, px = at(x + ox, y + h * 0.6 - k * h * 1.2, D)
+                p.Size = Vector3.new(4, h * 0.3 * math.sin(k * math.pi) + 1, 2) * px
+                p.CFrame = cf * c
+                p.Transparency = 0.25 + k * 0.75
+            end, math.random() * 1.1)
+        end
+    end
+
+    function E.impact()
+        if Yqantg.Effects3D == false or not folder then return end
+        local x, y = middle()
+        local h = workspace.CurrentCamera.ViewportSize.Y
+        for n = 0, 2 do ringFx(x, y, h * 0.2, h * (0.9 + n * 0.15), 0.8, n == 0 and WHITE3 or CYAN, n * 0.1) end
+        shards(x, y, 42, h, 1.1, 9)
+    end
+
+    local function step(dt)
+        local cam = workspace.CurrentCamera
+        if not cam or not folder then return end
+        local cf, t = cam.CFrame, os.clock()
+        for f in pairs(live) do
+            f.t = f.t + dt
+            if f.t >= f.life then
+                f.p:Destroy(); live[f] = nil; nLive = nLive - 1
+            elseif f.t >= 0 then
+                f.update(f.p, f.t / f.life, cf)
+            end
+        end
+
+        local on = Yqantg.Effects3D ~= false and root ~= nil and root.Parent ~= nil
+            and root.Visible and root.AnchorPoint.Y < 1
+        if on ~= shown then
+            shown = on
+            local x, y = middle()
+            local h = cam.ViewportSize.Y
+            if on then ringFx(x, y, h * 0.1, h * 0.8, 0.6, CYAN) else shards(x, y, 36, h * 0.8, 0.8, 11) end
+        end
+        fade = math.clamp(fade + (on and dt * 2 or -dt * 4), 0, 1)
+        local see = 1 - fade
+        if fade == 0 then
+            for _, list in ipairs({ rings, gems, motes }) do
+                for _, o in ipairs(list) do o.p.Transparency = 1 end
+            end
+            return
+        end
+        local a, sz = root.AbsolutePosition, root.AbsoluteSize
+        local mid = a + sz / 2
+        local c, px = at(mid.X, mid.Y, D + 0.8)
+        local rx, ry = sz.X * px / 2, sz.Y * px / 2
+        -- two gyroscope rings orbiting the window
+        for _, o in ipairs(rings) do
+            local ang = o.a + t * o.speed
+            local tilt = CFrame.Angles(math.sin(t * 0.5) * 0.25 * o.dir, math.cos(t * 0.4) * 0.35 * o.dir, 0)
+            o.p.Size = Vector3.new(rx * 0.09, 0.018, 0.018)
+            o.p.CFrame = cf * c * tilt * CFrame.new(math.cos(ang) * rx * o.r, math.sin(ang) * ry * o.r * 1.1, 0)
+                * CFrame.Angles(0, 0, math.atan2(math.cos(ang) * ry, -math.sin(ang) * rx))
+            o.p.Transparency = see + fade * (0.15 + 0.6 * (0.5 + 0.5 * math.sin(ang * 3 + t * 3)))
+        end
+        for i, o in ipairs(gems) do
+            local side = i % 2 == 0 and 1 or -1
+            local row = math.floor((i - 1) / 2) - 1.5
+            local s = (10 + i % 3 * 4) * px
+            o.p.Size = Vector3.new(s, s, s)
+            o.p.CFrame = cf * c * CFrame.new(side * (rx + 28 * px + math.sin(t + i) * 8 * px), row * ry * 0.55 + math.sin(t * 1.7 + i) * 10 * px, 0.4)
+                * CFrame.Angles(t + i, t * 1.3, math.pi / 4)
+            o.p.Transparency = see + fade * 0.2
+        end
+        for i, o in ipairs(motes) do
+            local k = (t * o.speed + i / #motes) % 1
+            o.p.Size = Vector3.one * (3 + i % 4) * px
+            o.p.CFrame = cf * c * CFrame.new(o.x * rx * 1.5, (k * 2.6 - 1.3) * ry, math.sin(t + i) * 0.3)
+            o.p.Transparency = see + fade * (1 - math.sin(k * math.pi) * 0.85)
+        end
+    end
+
+    function E.start(window)
+        root = window
+        if folder then return end
+        folder = Instance.new("Folder")
+        folder.Name = "YqantgFX3D"
+        folder.Parent = workspace
+        for n, dir in ipairs({ 1, -1 }) do
+            for i = 1, 28 do
+                rings[#rings + 1] = { p = part(Vector3.one * 0.05, n == 1 and CYAN or BLUE),
+                    a = i / 28 * math.pi * 2, speed = 0.45 * dir, dir = dir, r = 1.12 + n * 0.1 }
+            end
+        end
+        for i = 1, 8 do gems[i] = { p = part(Vector3.one * 0.1, i % 3 == 0 and WHITE3 or CYAN) } end
+        for i = 1, 20 do
+            motes[i] = { p = part(Vector3.one * 0.05, CYAN, Enum.PartType.Ball), x = math.random() * 2 - 1, speed = 0.08 + math.random() * 0.14 }
+        end
+        -- every tap throws a small 3D burst
+        tapConn = UserInputService.InputBegan:Connect(function(i)
+            if not shown then return end
+            if i.UserInputType ~= Enum.UserInputType.Touch and i.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+            local inset = game:GetService("GuiService"):GetGuiInset()
+            local x, y = i.Position.X + inset.X, i.Position.Y + inset.Y
+            ringFx(x, y, 6, 46, 0.4, CYAN)
+            shards(x, y, 7, 80, 0.5, 6)
+        end)
+        RunService:BindToRenderStep("YqantgFX3D", Enum.RenderPriority.Camera.Value + 2, step)
+    end
+
+    function E.stop()
+        pcall(function() RunService:UnbindFromRenderStep("YqantgFX3D") end)
+        if tapConn then tapConn:Disconnect(); tapConn = nil end
+        if folder then folder:Destroy(); folder = nil end
+        table.clear(live); table.clear(rings); table.clear(gems); table.clear(motes)
+        root, shown, fade, nLive = nil, false, 0, 0
     end
 end)()
 
@@ -6049,6 +6243,7 @@ function Yqantg:CreateWindow(cfg)
         Size = fs, BackgroundTransparency = 1, Parent = gui,
     })
     Yqantg.P3D.setRoot(Root)
+    Yqantg.FX3D.start(Root)
     local shFar  = softShadow(Root, { offset = 16, spread = 76, transparency = 0.5, z = 0 })
     local shNear = softShadow(Root, { offset = 5, spread = 28, transparency = 0.35, z = 0 })
     local slab2 = create("Frame", { Position = UDim2.fromOffset(8, 13), Size = UDim2.new(1, -16, 1, 0), BorderSizePixel = 0, ZIndex = 1, Parent = Root })
