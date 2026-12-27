@@ -6246,9 +6246,28 @@ Yqantg.HexUI = {}
             H.line(board, 478 + i * 4, 110 + i * 9, 506, 110 + i * 9, 2, 2)
         end
         local view = create("ViewportFrame", { Position = UDim2.fromOffset(350, 84), Size = UDim2.fromOffset(140, 150), BackgroundTransparency = 1,
-            Ambient = Color3.fromRGB(175, 165, 205), LightColor = WHITE, LightDirection = Vector3.new(-.4, -.6, -.7), ZIndex = 4, Parent = board })
+            Ambient = Color3.fromRGB(175, 165, 205), LightColor = WHITE, LightDirection = Vector3.new(-.4, -.6, -.7), ZIndex = 4, Active = true, Parent = board })
         local cam = create("Camera", { FieldOfView = 30, Parent = view })
         view.CurrentCamera = cam
+
+        -- drag to rotate (mouse / finger)
+        local ang, dragging, lastX = 0, false, 0
+        local function isDrag(i, kind)
+            return i.UserInputType == kind or i.UserInputType == Enum.UserInputType.Touch
+        end
+        view.InputBegan:Connect(function(i)
+            if isDrag(i, Enum.UserInputType.MouseButton1) then dragging, lastX = true, i.Position.X end
+        end)
+        connect(UserInputService.InputChanged, function(i)
+            if dragging and isDrag(i, Enum.UserInputType.MouseMovement) then
+                ang = ang + math.rad(i.Position.X - lastX) * 0.9
+                lastX = i.Position.X
+            end
+        end)
+        connect(UserInputService.InputEnded, function(i)
+            if isDrag(i, Enum.UserInputType.MouseButton1) then dragging = false end
+        end)
+
         task.spawn(function()
             local t0 = os.clock()
             while not LocalPlayer.Character and os.clock() - t0 < 5 do task.wait(.2) end
@@ -6271,9 +6290,14 @@ Yqantg.HexUI = {}
             local dist = size.Y / 2 / math.tan(math.rad(15)) * 1.1 + size.Z
             local face = model:GetPivot().LookVector
             face = Vector3.new(face.X, 0, face.Z).Unit
+            local center = cf.Position
+            local pivot = model:GetPivot()
+            cam.CFrame = CFrame.lookAt(center + face * dist, center)
+            local last
             animate(view, function(t)
-                local dir = CFrame.Angles(0, math.sin(t * .8) * .45, 0):VectorToWorldSpace(face)
-                cam.CFrame = CFrame.lookAt(cf.Position + dir * dist, cf.Position)
+                local dt = t - (last or t); last = t
+                if not dragging then ang = ang + math.rad(40) * dt end   -- full 360 spin
+                model:PivotTo(CFrame.new(center) * CFrame.Angles(0, ang, 0) * CFrame.new(-center) * pivot)
             end)
         end)
     end
