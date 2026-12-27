@@ -8019,6 +8019,7 @@ function Yqantg:CreateWindow(cfg)
         end
         top.BackgroundTransparency  = HY() and 1 or (on and 0.25 or 0)
         if HY() then content.BackgroundTransparency = fl and 1 or (Yqantg.Hex and 0.9 or 0.3); rim(content, not fl) end
+        if Yqantg.Hex then side.BackgroundTransparency, top.BackgroundTransparency = 1, 1; rim(side, false) end
     end
     function Window:SetBackgroundTransparency(t)
         Window._bgAlpha = math.clamp(tonumber(t) or 0.6, 0, 1)
