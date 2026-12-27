@@ -2333,7 +2333,7 @@ local function playIntro(self)
         local sc = create("UIScale", { Scale = base * .9, Parent = win })
         H.scale = sc
         create("UIStroke", { Color = WHITE, Thickness = 1, Transparency = .6, Parent = win })
-        art(win, MENU_BG, -1, .45)
+        art(win, MENU_BG, -1, .15)
         H.frame(win, 72)
 
         local blocks = {}                              -- { object, dx, dy }, revealed one by one
@@ -6164,7 +6164,7 @@ Yqantg.HexUI = {}
 
         local function card(x, y, w, h, pts, accent)
             local f = create("Frame", { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundTransparency = 1, Parent = board })
-            H.poly(f, w, h, pts, { z = 1 })
+            H.poly(f, w, h, pts, { z = 1, fade = .3 })
             if accent then       -- glowing slanted edges on both ends
                 H.line(f, 24, 0, 0, h, 4, 2); H.line(f, 0, h, 34, h, 3, 2)
                 H.line(f, w - 30, 0, w, 0, 3, 2); H.line(f, w, 0, w - 8, h * .3, 4, 2)
@@ -6920,7 +6920,7 @@ function Yqantg:CreateWindow(cfg)
     if Yqantg.Hex then
         Yqantg.HexUI.header(top, Root, avatar, title, subtitle, subDot, gearBtn)
         Yqantg.HexUI.frame(Main, TOP)
-        art(Main, MENU_BG, -1, .45)
+        art(Main, MENU_BG, -1, .15)
     end
 
     -- shimmering line under the topbar
@@ -6996,7 +6996,7 @@ function Yqantg:CreateWindow(cfg)
     if HY() then
         -- big rounded glass card; the background picture moves inside it so it is rounded too
         content.Position = UDim2.fromOffset(SIDE + (FL() and 6 or 0), 2); content.Size = UDim2.new(1, -SIDE - (FL() and 12 or 0), 1, -8)
-        content.BackgroundTransparency = 0.3
+        content.BackgroundTransparency = Yqantg.Hex and 0.9 or 0.3
         bind(content, "BackgroundColor3", "Panel")
         corner(content, 22)
         bevelGrad(stroke(content, "Stroke", 1, 0.4))
@@ -7973,7 +7973,7 @@ function Yqantg:CreateWindow(cfg)
             rim(side, not fl)
         end
         top.BackgroundTransparency  = HY() and 1 or (on and 0.25 or 0)
-        if HY() then content.BackgroundTransparency = fl and 1 or 0.3; rim(content, not fl) end
+        if HY() then content.BackgroundTransparency = fl and 1 or (Yqantg.Hex and 0.9 or 0.3); rim(content, not fl) end
     end
     function Window:SetBackgroundTransparency(t)
         Window._bgAlpha = math.clamp(tonumber(t) or 0.6, 0, 1)
