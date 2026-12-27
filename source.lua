@@ -252,13 +252,13 @@ local Yqantg = {
 ----------------------------------------------------------------------
 Yqantg.Themes = {
     System = {
-        Accent = Color3.fromRGB(70, 200, 255),  Accent2 = Color3.fromRGB(40, 110, 230),
-        Glow1  = Color3.fromRGB(150, 230, 255), Glow2   = Color3.fromRGB(0, 12, 30),
-        Btn1   = Color3.fromRGB(20, 78, 122),   Btn2    = Color3.fromRGB(5, 22, 42),
-        Bg     = Color3.fromRGB(3, 13, 27),     Side    = Color3.fromRGB(5, 20, 38),
-        Panel  = Color3.fromRGB(8, 28, 50),     Element = Color3.fromRGB(12, 39, 66),
-        Stroke = Color3.fromRGB(52, 138, 196),  Text    = Color3.fromRGB(225, 246, 255),
-        SubText= Color3.fromRGB(125, 176, 208),
+        Accent = Color3.fromRGB(245, 245, 245), Accent2 = Color3.fromRGB(105, 105, 110),
+        Glow1  = Color3.fromRGB(255, 255, 255), Glow2   = Color3.fromRGB(0, 0, 0),
+        Btn1   = Color3.fromRGB(78, 78, 82),    Btn2    = Color3.fromRGB(12, 12, 13),
+        Bg     = Color3.fromRGB(7, 7, 8),       Side    = Color3.fromRGB(13, 13, 14),
+        Panel  = Color3.fromRGB(20, 20, 22),    Element = Color3.fromRGB(31, 31, 34),
+        Stroke = Color3.fromRGB(110, 110, 116), Text    = Color3.fromRGB(246, 246, 248),
+        SubText= Color3.fromRGB(158, 158, 164),
     },
     Onyx = {
         Accent = Color3.fromRGB(252, 252, 254), Accent2 = Color3.fromRGB(158, 160, 170),
@@ -1733,10 +1733,10 @@ end
 ----------------------------------------------------------------------
 do
     local def = {
-        Tint  = Color3.fromRGB(54, 13, 21),
-        Hi    = Color3.fromRGB(150, 36, 54),
-        Lo    = Color3.fromRGB(7, 0, 2),
-        Edge  = Color3.fromRGB(196, 48, 70),
+        Tint  = Color3.fromRGB(34, 34, 37),
+        Hi    = Color3.fromRGB(170, 170, 176),
+        Lo    = Color3.fromRGB(2, 2, 3),
+        Edge  = Color3.fromRGB(190, 190, 196),
         Gloss = 0.4,
         Body  = 0.42,
         Veil  = 0.9,
@@ -5747,13 +5747,13 @@ end
 -- Off: set Yqantg.Panel3D = false before CreateWindow
 ----------------------------------------------------------------------
 Yqantg.Panel3D = true
-Yqantg.Live3D = false    -- true: keep the menu on the tilted Part (touch input is unreliable there)
+Yqantg.Live3D = true     -- menu lives on the tilted Part (false = flat 2D menu)
 Yqantg.P3D = {}
 ;(function()   -- own function: does not use up main-chunk local registers
     local P = Yqantg.P3D
     local DIST = 6                       -- studs from the camera
     local TILT_X, TILT_Y = 2, -6         -- resting tilt (degrees)
-    local CYAN = Color3.fromRGB(70, 200, 255)
+    local CYAN = Color3.fromRGB(240, 240, 240)
     local surface, panel, folder, root
     local edges, open = {}, 0
     local veiled = false
@@ -5857,7 +5857,7 @@ Yqantg.P3D = {}
             edges[n] = part("Edge", n == 1 and 0 or 0.15)
             edges[n].CanQuery = false
         end
-        edges[1].Material, edges[1].Color = Enum.Material.SmoothPlastic, Color3.fromRGB(16, 58, 92)
+        edges[1].Material, edges[1].Color = Enum.Material.SmoothPlastic, Color3.fromRGB(22, 22, 24)
         surface = Instance.new("SurfaceGui")
         surface.Name = screen.Name .. "_3D"
         surface.Adornee, surface.Face = panel, Enum.NormalId.Back
@@ -5882,9 +5882,10 @@ Yqantg.P3D = {}
     function P.setRoot(r) root = r end
 
     -- hide the window while the pieces fly, without stopping its layout
+    function P.isVeiled() return veiled end
     function P.veil(on)
         veiled = on
-        if not surface and root then root.AnchorPoint = Vector2.new(.5, on and 20 or .5) end
+        if not surface and root then root.Parent.Position = UDim2.fromOffset(0, on and 20000 or 0) end
     end
 
     -- draw the part of the window that falls inside one quarter (flat copy, cut by math)
@@ -5952,9 +5953,7 @@ Yqantg.P3D = {}
         local ok, err = pcall(function()
             local a, half = root.AbsolutePosition, root.AbsoluteSize / 2
             local v = cam.ViewportSize
-            -- where the window really sits on screen (undo the veil shift)
-            local shift = surface and Vector2.zero or Vector2.new(0, (root.AnchorPoint.Y - .5) * root.AbsoluteSize.Y)
-            local real = a + shift - root.Parent.AbsolutePosition
+            local real = a - root.Parent.AbsolutePosition   -- position inside the wrapper = on screen
             if not surface then
                 folder = Instance.new("Folder")
                 folder.Name = "YqantgPanel"
@@ -5971,9 +5970,11 @@ Yqantg.P3D = {}
                 g.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
                 local holder = Instance.new("Frame")
                 holder.Size, holder.BorderSizePixel = UDim2.fromScale(1, 1), 0
-                holder.BackgroundColor3 = Color3.fromRGB(3, 13, 27)
+                holder.BackgroundColor3 = Color3.fromRGB(10, 10, 11)
                 local st = Instance.new("UIStroke")
-                st.Color, st.Thickness, st.Parent = CYAN, 2, holder
+                st.Color, st.Thickness, st.Parent = Color3.new(1, 1, 1), 2, holder
+                local sg = Instance.new("UIGradient")
+                sg.Color, sg.Rotation, sg.Parent = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(0, 0, 0)), 45, st
                 slice(holder, origin, half, textScale or 1)
                 holder.Parent = g
                 if not pcall(function() g.Parent = CoreGui end) or not g.Parent then
@@ -6032,7 +6033,7 @@ Yqantg.FX3D = {}
 ;(function()
     local E = Yqantg.FX3D
     local D = 5                                  -- studs from the camera
-    local CYAN, BLUE, WHITE3 = Color3.fromRGB(70, 210, 255), Color3.fromRGB(60, 110, 255), Color3.fromRGB(225, 248, 255)
+    local CYAN, BLUE, WHITE3 = Color3.fromRGB(235, 235, 235), Color3.fromRGB(18, 18, 20), Color3.fromRGB(255, 255, 255)
     local folder, root, tapConn
     local live, rings, gems, motes = {}, {}, {}, {}
     local shown, fade, nLive = false, 0, 0
@@ -6040,7 +6041,7 @@ Yqantg.FX3D = {}
     local function part(size, color, shape)
         local p = Instance.new("Part")
         p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-        p.Material, p.Color, p.Size = Enum.Material.Neon, color, size
+        p.Material, p.Color, p.Size = color.R > 0.4 and Enum.Material.Neon or Enum.Material.SmoothPlastic, color, size
         if shape then p.Shape = shape end
         p.Transparency = 1
         p.Parent = folder
@@ -6065,7 +6066,7 @@ Yqantg.FX3D = {}
     local function ringFx(x, y, r0, r1, life, color, delay)
         for i = 1, 24 do
             local a = i / 24 * math.pi * 2
-            spawnFx(Vector3.one * 0.05, color, life, function(p, k, cf)
+            spawnFx(Vector3.one * 0.05, WHITE3:Lerp(Color3.new(0, 0, 0), 0.5 - 0.5 * math.cos(a)), life, function(p, k, cf)
                 local c, px = at(x, y, D)
                 local r = (r0 + (r1 - r0) * (1 - (1 - k) ^ 3)) * px
                 p.Size = Vector3.new(math.max(r * 0.2, 0.02), 0.025 * (1 - k) + 0.004, 0.02)
@@ -6133,7 +6134,7 @@ Yqantg.FX3D = {}
         end
 
         local on = Yqantg.Effects3D ~= false and root ~= nil and root.Parent ~= nil
-            and root.Visible and root.AnchorPoint.Y < 1
+            and root.Visible and not Yqantg.P3D.isVeiled()
         if on ~= shown then
             shown = on
             local x, y = middle()
@@ -6186,7 +6187,7 @@ Yqantg.FX3D = {}
         folder.Parent = workspace
         for n, dir in ipairs({ 1, -1 }) do
             for i = 1, 28 do
-                rings[#rings + 1] = { p = part(Vector3.one * 0.05, n == 1 and CYAN or BLUE),
+                rings[#rings + 1] = { p = part(Vector3.one * 0.05, WHITE3:Lerp(Color3.new(0, 0, 0), 0.5 - 0.5 * math.cos(i / 28 * math.pi * 2 + n * math.pi))),
                     a = i / 28 * math.pi * 2, speed = 0.45 * dir, dir = dir, r = 1.12 + n * 0.1 }
             end
         end
@@ -6240,7 +6241,8 @@ function Yqantg:CreateWindow(cfg)
     -- Root holds the whole 3D stack: shadows -> slabs -> face (Main)
     local Root = create("Frame", {
         Name = "Window", AnchorPoint = Vector2.new(.5, .5), Position = (FL() and UDim2.new(.5, 0, .5, (FLOAT_TOP - 8) / 2)) or cfg.Position or UDim2.fromScale(.5, .5),
-        Size = fs, BackgroundTransparency = 1, Parent = gui,
+        Size = fs, BackgroundTransparency = 1,
+        Parent = create("Frame", { Name = "Stage", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = gui }),
     })
     Yqantg.P3D.setRoot(Root)
     Yqantg.FX3D.start(Root)
