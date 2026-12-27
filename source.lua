@@ -217,13 +217,13 @@ local Yqantg = {
     Tiles        = true,     -- consecutive toggles / buttons share a row (2-up tiles)
     AutoLoad     = true,     -- apply the saved auto-load config once the script has built its UI
     BlockInput   = true,     -- sink camera / game input while the pointer is over the UI
-    Decor        = true,     -- outer HUD (photo cards / brackets / sparks outside the window)
+    Decor        = false,     -- outer HUD (photo cards / brackets / sparks outside the window)
     AnimeGender  = "Both",   -- "Both" | "Girl" | "Boy" | "Flower" | "Space" | "Scenery" | "City" | "Mix"
     AnimeCustom  = { Girl = {}, Boy = {}, Flower = {}, Space = {}, Scenery = {}, City = {} },  -- your own pictures (rbxassetid / url)
     GalleryRotate   = true,  -- outer photo cards swap pictures by themselves
     GalleryInterval = 30,    -- seconds between swaps
     ConfigPerGame   = false, -- true = profiles are stored per PlaceId
-    AnimeIcons   = true,     -- random anime-girl images for notify icons / orb (needs writefile + getcustomasset)
+    AnimeIcons   = false,     -- random anime-girl images for notify icons / orb (needs writefile + getcustomasset)
     Icons        = {},       -- Icons.Notify / Icons.Orb = id | url | {list} | false (off) ; nil = random anime
     ImageFolder  = "YqantgUI/img",
     SoundIds     = { Click = "rbxassetid://6895079853",   -- every click / interaction in the UI
@@ -5752,7 +5752,7 @@ Yqantg.P3D = {}
     local DIST = 6                       -- studs from the camera
     local TILT_X, TILT_Y = 2, -6         -- resting tilt (degrees)
     local CYAN = Color3.fromRGB(70, 200, 255)
-    local surface, panel, folder, header, root
+    local surface, panel, folder, root
     local edges, open = {}, 0
     local veiled = false
 
@@ -5820,12 +5820,10 @@ Yqantg.P3D = {}
             * CFrame.Angles(math.rad((TILT_X - my * 7) * k), math.rad((TILT_Y + mx * 9) * k + (1 - e) * 65), 0)
         panel.CFrame = cf
 
-        header.Visible = shown
         for _, p in ipairs(edges) do p.LocalTransparencyModifier = (shown and not veiled) and 0 or 1 end
         if not shown then return end
         local a, sz, px = root.AbsolutePosition, root.AbsoluteSize, h / vp.Y
         local cx, cy = a.X + sz.X / 2, a.Y + sz.Y / 2
-        header.Position = UDim2.fromOffset(cx, a.Y - 10)
         local W, H, L = sz.X + 16, sz.Y + 16, 34
         -- back plate (real depth), top / bottom light bars, 4 floating corner brackets
         place(edges[1], cf, px, cx, cy, sz.X, sz.Y, -0.24, 0.4)   -- front face sits just behind the gui
@@ -5871,16 +5869,6 @@ Yqantg.P3D = {}
             pcall(function() d.Archivable = false end)
             if Yqantg._hookSfx then pcall(Yqantg._hookSfx, d) end
         end)
-        header = Instance.new("TextLabel")
-        header.AnchorPoint = Vector2.new(.5, 1)
-        header.Size = UDim2.fromOffset(230, 30)
-        header.BackgroundColor3, header.BackgroundTransparency = Color3.fromRGB(4, 22, 40), 0.2
-        header.Font, header.TextSize, header.TextColor3 = Enum.Font.GothamBlack, 16, Color3.fromRGB(215, 245, 255)
-        header.Text = "【  HỆ THỐNG  】"
-        header.ZIndex, header.Parent = 90, surface
-        local st = Instance.new("UIStroke")
-        st.Color, st.Thickness, st.ApplyStrokeMode = CYAN, 1.5, Enum.ApplyStrokeMode.Border
-        st.Parent = header
         FX.autoAttach(surface)
         open = 0
         RunService:BindToRenderStep("Yqantg3D", Enum.RenderPriority.Camera.Value + 1, step)
@@ -5922,7 +5910,12 @@ Yqantg.P3D = {}
                 g.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
                 local c = snapshot:Clone()
                 c.Position = UDim2.fromOffset(center.X - (mid.X - half.X / 2), center.Y - (mid.Y - half.Y / 2))
-                c.Parent = g
+                -- SurfaceGui lets content spill past its canvas: a CanvasGroup really cuts it
+                local clip = Instance.new("CanvasGroup")
+                clip.Size, clip.BackgroundTransparency, clip.BorderSizePixel = UDim2.fromScale(1, 1), 1, 0
+                clip.ClipsDescendants = true
+                c.Parent = clip
+                clip.Parent = g
                 g.Parent = surface.Parent
                 pieces[n] = { part = p, gui = g, mid = mid }
             end
@@ -5953,7 +5946,7 @@ Yqantg.P3D = {}
         pcall(function() RunService:UnbindFromRenderStep("Yqantg3D") end)
         if surface then surface:Destroy() end
         if folder then folder:Destroy() end
-        surface, panel, folder, header, root = nil, nil, nil, nil, nil
+        surface, panel, folder, root = nil, nil, nil, nil
     end
 end)()
 
@@ -6574,82 +6567,6 @@ function Yqantg:CreateWindow(cfg)
         end
     end)
 
-    ------------------------------------------------ analog clock (real time, top bar, right side)
-    do
-        local D = 42                                   -- dial diameter
-        local dial = create("Frame", {
-            Name = "Clock", AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -52, .5, 0),
-            Size = UDim2.fromOffset(D, D), BackgroundColor3 = Color3.fromRGB(10, 10, 12), BorderSizePixel = 0, ZIndex = 5, Parent = top,
-        })
-        corner(dial, D)
-        local ring = create("UIStroke", { Thickness = 1.6, Transparency = 0.15, Color = WHITE, Parent = dial })
-        bind(ring, "Color", "Accent")
-        -- soft inner gloss so the black face has depth
-        local gloss = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .3), Size = UDim2.fromScale(.7, .4), BackgroundColor3 = WHITE, BackgroundTransparency = 0.93, BorderSizePixel = 0, ZIndex = 5, Parent = dial })
-        corner(gloss, 100)
-
-        -- 12 tick marks (long at 3/6/9/12 are replaced by numerals)
-        for h = 0, 11 do
-            local a = math.rad(h * 30)
-            if h % 3 == 0 then
-                create("TextLabel", {
-                    AnchorPoint = Vector2.new(.5, .5), Size = UDim2.fromOffset(12, 12), BackgroundTransparency = 1, ZIndex = 6,
-                    Position = UDim2.new(.5, math.sin(a) * 14.2, .5, -math.cos(a) * 14.2),
-                    Text = tostring(h == 0 and 12 or h), TextSize = 10, Font = Enum.Font.GothamBlack, TextColor3 = WHITE,
-                    TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center, Parent = dial,
-                })
-            else
-                local tk = create("Frame", {
-                    AnchorPoint = Vector2.new(.5, .5), Position = UDim2.new(.5, math.sin(a) * 16.5, .5, -math.cos(a) * 16.5),
-                    Size = UDim2.fromOffset(2, 2), BackgroundColor3 = Color3.fromRGB(190, 190, 195), BorderSizePixel = 0, ZIndex = 6, Parent = dial,
-                })
-                corner(tk, 2)
-            end
-        end
-
-        -- a hand = full-size transparent holder rotated around the dial centre, with the visible bar inside
-        local function hand(len, thick, color, z)
-            local h = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = z, Parent = dial })
-            local bar = create("Frame", { AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, .5, 1), Size = UDim2.fromOffset(thick, len), BackgroundColor3 = color, BorderSizePixel = 0, ZIndex = z, Parent = h })
-            corner(bar, thick)
-            return h
-        end
-        local hHand = hand(8, 2.4, WHITE, 7)
-        local mHand = hand(12, 1.8, WHITE, 8)
-        local sHand = hand(14, 1, Color3.fromRGB(255, 60, 70), 9)
-        local pivot = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(5, 5), BackgroundColor3 = Color3.fromRGB(255, 60, 70), BorderSizePixel = 0, ZIndex = 10, Parent = dial })
-        corner(pivot, 5)
-
-        -- digital readout beside the dial (hidden when the window is narrow)
-        local dig = create("TextLabel", {
-            AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -100, .5, -6), Size = UDim2.fromOffset(62, 16), BackgroundTransparency = 1,
-            Text = "", TextSize = 13, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5, Parent = top,
-        })
-        bind(dig, "TextColor3", "Text")
-        local dat = create("TextLabel", {
-            AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -100, .5, 9), Size = UDim2.fromOffset(62, 12), BackgroundTransparency = 1,
-            Text = "", TextSize = 10, Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5, Parent = top,
-        })
-        bind(dat, "TextColor3", "SubText")
-
-        local lastSec = -1
-        local function tickClock()
-            local d = os.date("*t")
-            if d.sec == lastSec then return end
-            lastSec = d.sec
-            sHand.Rotation = d.sec * 6
-            mHand.Rotation = d.min * 6 + d.sec * 0.1
-            hHand.Rotation = (d.hour % 12) * 30 + d.min * 0.5
-            dig.Text = string.format("%02d:%02d:%02d", d.hour, d.min, d.sec)
-            dat.Text = string.format("%02d/%02d/%04d", d.day, d.month, d.year)
-            local wide = (top.AbsoluteSize.X / math.max(scale.Scale, 0.01)) >= 440
-            dig.Visible = wide; dat.Visible = wide
-            dial.Visible = (top.AbsoluteSize.X / math.max(scale.Scale, 0.01)) >= 330
-        end
-        tickClock()
-        animate(dial, tickClock, vgate)
-    end
-
     -- shimmering line under the topbar
     local line = create("Frame", { Position = UDim2.new(0, 0, 1, -2), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = top })
     local lineG = gradient(line, "GlowGrad")
@@ -7012,131 +6929,6 @@ function Yqantg:CreateWindow(cfg)
     toggleRow(uiCard, "3D parallax", function() return Yqantg.Parallax end, function(b) Yqantg.Parallax = b end)
     toggleRow(uiCard, "Backdrop blur", function() return Yqantg.BlurEnabled end, function(b) Yqantg.BlurEnabled = b; Yqantg:_syncBlur() end)
     toggleRow(uiCard, "Tooltips", function() return Yqantg.Tooltips ~= false end, function(b) Yqantg.Tooltips = b end)
-
-    -- BACKGROUND
-    local bgCard = card("BACKGROUND")
-    sliderRow(bgCard, "Image opacity", 0, 1, 0.05, function() return 1 - (Window._bgAlpha or 0.6) end,
-        function(v) Window:SetBackgroundTransparency(1 - v) end, pct)
-    buttonRow(bgCard, "NEW RANDOM BACKGROUND", function()
-        if not Compat.canAssets then
-            Yqantg:Notify({ Title = "Images unavailable", Content = "This executor can't load web images.", Type = "Warning" })
-            return
-        end
-        Yqantg.AnimeIcons = true
-        Window:SetBackground("anime")
-    end)
-    buttonRow(bgCard, "REMOVE BACKGROUND", function() Window:SetBackground(false) end)
-
-    -- ANIME GALLERY (girl / boy pictures -> background or the two outer photo cards)
-    do
-        local galCard = card("ANIME GALLERY")
-        local applyTo = "BG"
-        local galleryFill
-
-        local group = {}
-        local function chipRow(items, current, onPick, shared)
-            local r = create("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, LayoutOrder = nextLO(galCard), ZIndex = 33, Parent = galCard })
-            create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = r })
-            local chips = {}
-            local function paint()
-                for key, st in pairs(chips) do st.Transparency = (current() == key) and 0.05 or 1 end
-            end
-            for idx, it in ipairs(items) do
-                local b = create("TextButton", {
-                    Size = UDim2.new(1 / #items, -(6 * (#items - 1)) / #items, 1, 0), BorderSizePixel = 0, AutoButtonColor = false,
-                    Text = "", LayoutOrder = idx, ZIndex = 34, Parent = r,
-                })
-                bind(b, "BackgroundColor3", "Panel"); corner(b, 5)
-                local tl = text(b, it[2], 10, "Text", Enum.Font.GothamBold)
-                tl.Size = UDim2.fromScale(1, 1); tl.TextXAlignment = Enum.TextXAlignment.Center; tl.ZIndex = 35
-                chips[it[1]] = stroke(b, "Accent", 1.4, 1)
-                b.MouseButton1Click:Connect(function()
-                    Yqantg:_sfx("Click"); onPick(it[1])
-                    if shared then for _, f in ipairs(shared) do f() end else paint() end
-                end)
-            end
-            onTheme(paint); paint()
-            if shared then shared[#shared + 1] = paint end
-            return paint
-        end
-
-        local function pickCat(c)
-            Yqantg.AnimeGender = c
-            Window:ShuffleCards()
-            if galleryFill then galleryFill() end
-        end
-        local curCat = function() return Yqantg.AnimeGender or "Both" end
-        chipRow({ { "Both", "BOTH" }, { "Girl", "GIRL" }, { "Boy", "BOY" }, { "Mix", "MIX" } }, curCat, pickCat, group)
-        chipRow({ { "Flower", "FLOWER" }, { "Space", "SPACE" }, { "Scenery", "SCENERY" }, { "City", "CITY" } }, curCat, pickCat, group)
-        chipRow({ { "BG", "BACKGROUND" }, { "L", "LEFT CARD" }, { "R", "RIGHT CARD" } },
-            function() return applyTo end,
-            function(k) applyTo = k end)
-
-        local grid = create("Frame", { Size = UDim2.new(1, 0, 0, 110), BackgroundTransparency = 1, LayoutOrder = nextLO(galCard), ZIndex = 33, Parent = galCard })
-        create("UIGridLayout", {
-            CellSize = UDim2.new(1 / 3, -4, 0, 52), CellPadding = UDim2.fromOffset(6, 6),
-            SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid,
-        })
-        local thumbs = {}
-        for i = 1, 6 do
-            local t = create("ImageButton", {
-                BorderSizePixel = 0, AutoButtonColor = false, ScaleType = Enum.ScaleType.Crop, Image = "",
-                LayoutOrder = i, ZIndex = 34, Parent = grid,
-            })
-            bind(t, "BackgroundColor3", "Panel"); corner(t, 5)
-            local st = stroke(t, "Stroke", 1, 0.3)
-            local lbl = create("TextLabel", {
-                BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 5, 1, -3), Size = UDim2.new(1, -10, 0, 10),
-                Text = "", TextSize = 8, Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextStrokeTransparency = 0.4,
-                TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 36, Parent = t,
-            })
-            t.MouseEnter:Connect(function() tween(st, 0.15, { Color = resolve("Accent"), Transparency = 0 }) end)
-            t.MouseLeave:Connect(function() tween(st, 0.2, { Color = resolve("Stroke"), Transparency = 0.3 }) end)
-            local item = { btn = t, lbl = lbl }
-            thumbs[i] = item
-            t.MouseButton1Click:Connect(function()
-                if not item.asset then return end
-                Yqantg:_sfx("Click")
-                if applyTo == "BG" then Window:SetBackground(item.asset)
-                else Window:SetPortrait(applyTo, item.asset) end
-            end)
-        end
-
-        local busy = false
-        function galleryFill()
-            if busy then return end
-            if not Compat.canAssets then
-                Yqantg:Notify({ Title = "Images unavailable", Content = "Needs writefile + getcustomasset (or put rbxassetid ids in Yqantg.AnimeCustom).", Type = "Warning" })
-                return
-            end
-            busy = true
-            for _, it in ipairs(thumbs) do it.btn.Image = ""; it.asset = nil; it.lbl.Text = "..." end
-            task.spawn(function()
-                for i, it in ipairs(thumbs) do
-                    if Yqantg._unloaded or not it.btn.Parent then break end
-                    local g
-                    if Yqantg.AnimeGender == "Both" or Yqantg.AnimeGender == nil then g = (i % 2 == 1) and "Girl" or "Boy"
-                    else g = resolveGender(Yqantg, nil) end
-                    local asset = Yqantg:_randomAnime(g)
-                    if not asset then Yqantg:_image(string.lower(g), function(a) asset = a end) end
-                    if asset and it.btn.Parent then
-                        it.asset = asset
-                        it.btn.Image = asset
-                        it.lbl.Text = string.upper(g)
-                    else
-                        it.lbl.Text = "-"
-                    end
-                end
-                busy = false
-            end)
-        end
-        Window._galleryFill = galleryFill
-
-        buttonRow(galCard, "REFRESH IMAGES", galleryFill)
-        buttonRow(galCard, "SHUFFLE OUTER CARDS", function() Window:ShuffleCards() end)
-        toggleRow(galCard, "Auto-rotate cards", function() return Yqantg.GalleryRotate ~= false end, function(b) Yqantg.GalleryRotate = b end)
-        toggleRow(galCard, "Outer HUD (outside window)", function() return not Window._hideDecor end, function(b) Window:SetDecor(b) end)
-    end
 
     -- SOUND & INPUT
     local sndCard = card("SOUND & INPUT")
