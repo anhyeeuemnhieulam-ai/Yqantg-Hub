@@ -1883,13 +1883,15 @@ end
 -- keep: "window" (top bar always reachable) | "full" (fully on-screen) | nil
 local function makeDraggable(handle, target, getScale, onMove, keep)
     local dragging, dragStart, startPos, startAbs, track = false, nil, nil, nil, nil
+    local startRaw, isMoving = nil, false
     local function stop()
         if dragging then dragging = false; Yqantg:_lock("drag", false) end
     end
     handle.InputBegan:Connect(function(i)
         if isPress(i) then
             if dragging then return end   -- already held by another finger
-            dragging, dragStart, startPos, startAbs, track = true, Yqantg.P3D.pos(i, target), target.Position, target.AbsolutePosition, i
+            dragging, dragStart, startPos, startAbs, track = true, nil, target.Position, target.AbsolutePosition, i
+            startRaw, isMoving = Vector2.new(i.Position.X, i.Position.Y), false
             Yqantg:_lock("drag", true)
             i.Changed:Connect(function()
                 if i.UserInputState == Enum.UserInputState.End then stop() end
@@ -1899,7 +1901,12 @@ local function makeDraggable(handle, target, getScale, onMove, keep)
     connect(UserInputService.InputEnded, function(i) if dragging and ownsEnd(track, i) then stop() end end)
     connect(UserInputService.InputChanged, function(i)
         if dragging and ownsMove(track, i) then
-            local d = Yqantg.P3D.pos(i, target) - dragStart
+            if not isMoving then
+                if (Vector2.new(i.Position.X, i.Position.Y) - startRaw).Magnitude < 8 then return end
+                isMoving, dragStart = true, Yqantg.P3D.pos(i, target)   -- anchor here: no jump
+            end
+            local p = Yqantg.P3D.pos(i, target)
+            local d = p - dragStart
             local s = getScale and getScale() or 1
             local par = target.Parent
             if keep and par then
@@ -1946,6 +1953,7 @@ end
 
 -- rainbow accent: cycles the active theme's Accent (originals are restored when turned off)
 function Yqantg:ToggleRGBFlow(state)
+    if self.Panel3D then state = false end
     if self._rgbConn then self._rgbConn:Disconnect(); self._rgbConn = nil end
     local th = self.Themes[self.CurrentTheme]
     if self._rgbSaved then
@@ -5742,10 +5750,11 @@ Yqantg.P3D = {}
 ;(function()   -- own function: does not use up main-chunk local registers
     local P = Yqantg.P3D
     local DIST = 6                       -- studs from the camera
-    local TILT_X, TILT_Y = 3, -9         -- resting tilt (degrees)
+    local TILT_X, TILT_Y = 2, -6         -- resting tilt (degrees)
     local CYAN = Color3.fromRGB(70, 200, 255)
     local surface, panel, folder, header, root
     local edges, open = {}, 0
+    local veiled = false
 
     local function part(name, transparency)
         local p = Instance.new("Part")
@@ -5807,21 +5816,21 @@ Yqantg.P3D = {}
         end
         local k = Yqantg.Depth
         local cf = cam.CFrame
-            * CFrame.new(0, math.sin(os.clock() * 1.6) * 0.025, -DIST - (1 - e) * 3)
+            * CFrame.new(0, 0, -DIST - (1 - e) * 3)
             * CFrame.Angles(math.rad((TILT_X - my * 7) * k), math.rad((TILT_Y + mx * 9) * k + (1 - e) * 65), 0)
         panel.CFrame = cf
 
         header.Visible = shown
-        for _, p in ipairs(edges) do p.LocalTransparencyModifier = shown and 0 or 1 end
+        for _, p in ipairs(edges) do p.LocalTransparencyModifier = (shown and not veiled) and 0 or 1 end
         if not shown then return end
         local a, sz, px = root.AbsolutePosition, root.AbsoluteSize, h / vp.Y
         local cx, cy = a.X + sz.X / 2, a.Y + sz.Y / 2
         header.Position = UDim2.fromOffset(cx, a.Y - 10)
         local W, H, L = sz.X + 16, sz.Y + 16, 34
         -- back plate (real depth), top / bottom light bars, 4 floating corner brackets
-        place(edges[1], cf, px, cx + 14, cy + 14, W, H, -0.35, 0.02)
-        place(edges[2], cf, px, cx, cy - H / 2, W * e, 3, 0.05, 0.04)
-        place(edges[3], cf, px, cx, cy + H / 2, W * e, 3, 0.05, 0.04)
+        place(edges[1], cf, px, cx, cy, sz.X, sz.Y, -0.24, 0.4)   -- front face sits just behind the gui
+        place(edges[2], cf, px, cx, cy - H / 2, W * e, 2, 0.05, 0.03)
+        place(edges[3], cf, px, cx, cy + H / 2, W * e, 2, 0.05, 0.03)
         local i = 4
         for _, sx in ipairs({ -1, 1 }) do
             for _, sy in ipairs({ -1, 1 }) do
@@ -5843,9 +5852,10 @@ Yqantg.P3D = {}
         panel = part("Panel", 1)         -- CanQuery stays on so the SurfaceGui gets clicks
         table.clear(edges)
         for n = 1, 11 do
-            edges[n] = part("Edge", n == 1 and 0.85 or 0.1)
+            edges[n] = part("Edge", n == 1 and 0 or 0.15)
             edges[n].CanQuery = false
         end
+        edges[1].Material, edges[1].Color = Enum.Material.SmoothPlastic, Color3.fromRGB(16, 58, 92)
         surface = Instance.new("SurfaceGui")
         surface.Name = screen.Name .. "_3D"
         surface.Adornee, surface.Face = panel, Enum.NormalId.Back
@@ -5878,6 +5888,67 @@ Yqantg.P3D = {}
         return surface
     end
     function P.setRoot(r) root = r end
+
+    function P.veil(on)
+        veiled = on
+        if surface then surface.Enabled = not on end
+    end
+
+    -- cut the window into 4 real 3D pieces that swirl in and lock together
+    function P.assemble()
+        if not (surface and root and root.Visible) then return P.veil(false) end
+        local pieces = {}
+        local ok, err = pcall(function()
+            local a, sz = root.AbsolutePosition, root.AbsoluteSize
+            local center = a + sz / 2
+            local half = Vector2.new(math.ceil(sz.X / 2) + 10, math.ceil(sz.Y / 2) + 10)
+
+            -- the UI is built unclonable: allow it only for this one snapshot
+            local all = root:GetDescendants()
+            table.insert(all, root)
+            for _, d in ipairs(all) do d.Archivable = true end
+            local cloned, snapshot = pcall(root.Clone, root)
+            for _, d in ipairs(all) do d.Archivable = false end
+            if not cloned or not snapshot then return end
+
+            for n, q in ipairs({ { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }) do
+                local mid = center + Vector2.new(q[1] * half.X / 2, q[2] * half.Y / 2)
+                local p = part("Piece", 1)
+                p.CanQuery = false
+                local g = Instance.new("SurfaceGui")
+                g.Adornee, g.Face = p, Enum.NormalId.Back
+                g.SizingMode, g.CanvasSize = Enum.SurfaceGuiSizingMode.FixedSize, half
+                g.AlwaysOnTop, g.LightInfluence, g.ResetOnSpawn = true, 0, false
+                g.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+                local c = snapshot:Clone()
+                c.Position = UDim2.fromOffset(center.X - (mid.X - half.X / 2), center.Y - (mid.Y - half.Y / 2))
+                c.Parent = g
+                g.Parent = surface.Parent
+                pieces[n] = { part = p, gui = g, mid = mid }
+            end
+            snapshot:Destroy()
+
+            local T, t0 = 1.6, os.clock()
+            repeat
+                local px = panel.Size.Y / surface.CanvasSize.Y
+                local v = surface.CanvasSize
+                for n, pc in ipairs(pieces) do
+                    local x = math.clamp((os.clock() - t0 - (n - 1) * 0.1) / (T - 0.3), 0, 1)
+                    local k = (1 - x) ^ 3            -- 1 = far away, 0 = in place
+                    local home = Vector3.new((pc.mid.X - v.X / 2) * px, (v.Y / 2 - pc.mid.Y) * px, 0)
+                    local swirl = CFrame.Angles(0, 0, k * 2.4):VectorToWorldSpace(home * (1 + 2.2 * k))
+                    pc.part.Size = Vector3.new(half.X * px, half.Y * px, 0.05)
+                    pc.part.CFrame = panel.CFrame * CFrame.new(swirl + Vector3.new(0, 0, k))
+                        * CFrame.Angles(0, k * 1.3, k * 2.6)
+                end
+                RunService.RenderStepped:Wait()
+            until os.clock() - t0 >= T or not (root and root.Visible)
+        end)
+        for _, pc in ipairs(pieces) do pc.gui:Destroy(); pc.part:Destroy() end
+        open = 1          -- already in place: skip the swing-in
+        P.veil(false)
+        if not ok then warn("[Yqantg] assemble: " .. tostring(err)) end
+    end
     function P.destroy()
         pcall(function() RunService:UnbindFromRenderStep("Yqantg3D") end)
         if surface then surface:Destroy() end
@@ -6004,6 +6075,7 @@ function Yqantg:CreateWindow(cfg)
     end
     base = math.max(0.5, math.floor(base * 20) / 20)
     if FL() then base = 1 end
+    if Yqantg.Panel3D and cam then base = math.min(base, cam.ViewportSize.X * 0.84 / fs.X.Offset, cam.ViewportSize.Y * 0.76 / fs.Y.Offset) end
     local scale = create("UIScale", { Scale = base, Parent = Root })
     Window._scale = base
     Window._scaleObj = scale
@@ -6018,7 +6090,7 @@ function Yqantg:CreateWindow(cfg)
     end, vgate)
 
     -- blood mist: a wine-red haze rising from the bottom edge that throbs with a slow heartbeat  (off: Yqantg.Mist = false)
-    if Yqantg.Mist ~= false then
+    if Yqantg.Mist ~= false and not Yqantg.Panel3D then
         local mist = create("Frame", {
             Name = "Mist", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 0.5,
             BorderSizePixel = 0, ZIndex = 1, Active = false, Parent = Main,
@@ -6037,7 +6109,7 @@ function Yqantg:CreateWindow(cfg)
     local decor
     local DM, DMY, CW, CH, OV = 132, 52, 112, 172, 8
     Window._cards = {}
-    if Yqantg.Decor ~= false and cfg.Decor ~= false and not FL() then   -- Float: no photo cards / brackets
+    if Yqantg.Decor ~= false and cfg.Decor ~= false and not FL() and not Yqantg.Panel3D then   -- Float: no photo cards / brackets
         pcall(function()
             decor = create("CanvasGroup", {
                 Name = "OuterHUD", BackgroundTransparency = 1, BorderSizePixel = 0,
@@ -6311,7 +6383,7 @@ function Yqantg:CreateWindow(cfg)
         end, vgate)
         dust = { holder = holder, h = h }
     end
-    if cfg.Dust ~= false and Yqantg.Embers ~= false then Window:EnableDustParticles() end
+    if cfg.Dust ~= false and Yqantg.Embers ~= false and not Yqantg.Panel3D then Window:EnableDustParticles() end
 
     ------------------------------------------------ topbar
     local top = create("Frame", { Size = UDim2.new(1, 0, 0, TOP), BorderSizePixel = 0, Parent = Main })
@@ -6482,7 +6554,7 @@ function Yqantg:CreateWindow(cfg)
     closeBtn.MouseEnter:Connect(function() tween(closeBtn, .15, { BackgroundColor3 = WHITE }); cx.TextColor3 = Color3.new(0, 0, 0) end)
     closeBtn.MouseLeave:Connect(function() tween(closeBtn, .15, { BackgroundColor3 = resolve("Element") }); cx.TextColor3 = resolve("SubText") end)
 
-    if not FL() then makeDraggable(top, Root, function() return scale.Scale end, nil, "full") end
+    if not FL() then makeDraggable(top, Root, function() return scale.Scale end, nil, "window") end
     -- window "lifts" off the surface while dragging, drops back with a bounce
     local lifted, liftTrack = false, nil
     top.InputBegan:Connect(function(i)
@@ -7420,11 +7492,17 @@ function Yqantg:CreateWindow(cfg)
                     task.wait(0.14)
                 end
                 Yqantg._hold = false
-                if my ~= tok or not Window.Visible then return end
+                if my ~= tok or not Window.Visible then Yqantg.P3D.veil(false); return end
+                if first and Yqantg.Panel3D then
+                    Ent.settle()                  -- everything in its final state ...
+                    task.wait(0.35)
+                    Yqantg.P3D.assemble()         -- ... then the 4 pieces fly together
+                    return
+                end
                 Ent.chrome(0)
                 if Window.ActiveTab then Window.ActiveTab:_cascade(0.14) end
             end)
-            if not ok then Ent.settle() end
+            if not ok then Yqantg.P3D.veil(false); Ent.settle() end
         end
 
         task.delay(10, function() if Yqantg._hold then Ent.settle() end end)   -- watchdog
@@ -7450,11 +7528,12 @@ function Yqantg:CreateWindow(cfg)
         title.TextTransparency = 0; subtitle.TextTransparency = 0
         for _, t in ipairs(Window.Tabs) do t.Label.TextTransparency = 0 end
         local firstBoot = Yqantg._hold == true
+        if firstBoot and Yqantg.Panel3D then Yqantg.P3D.veil(true) end
         Ent.prep()                                         -- chrome + page start hidden ...
         task.spawn(Ent.play, my, firstBoot)                -- ... and then fly in one after another
         tween(Main, 0.22, { GroupTransparency = 0 }, Enum.EasingStyle.Quad)
         tween(scale, 0.34, { Scale = Window._scale }, Enum.EasingStyle.Quint)
-        if PHY and not from then
+        if PHY and not from and not (firstBoot and Yqantg.Panel3D) then
             Root.Position = restPos                         -- the window itself drops in from above and bounces
             FX.phys.drop(Root, { free = true, drop = 340, bounce = 0.3, tilt = 2.2, g = 3400, land = false })
         else
@@ -7619,6 +7698,7 @@ function Yqantg:CreateWindow(cfg)
         if Window._bgLabel then Window._bgLabel.Text = math.floor((1 - Window._bgAlpha) * 100 + 0.5) .. "%" end
     end
     function Window:SetBackground(src, transparency)
+        if Yqantg.Panel3D then src = nil end   -- pictures behind text hurt readability
         if transparency ~= nil then Window:SetBackgroundTransparency(transparency) end
         if not src then
             bgImg.Visible = false; bgImg.Image = ""; Window:_glass(); return
@@ -7643,7 +7723,7 @@ function Yqantg:CreateWindow(cfg)
         Show  = 100,   -- how many px stick out of the left edge (rest hides behind the window)
         Y     = 64,    -- distance from the window's top edge
     }
-    if Yqantg.Decor == false or cfg.Decor == false then
+    if Yqantg.Panel3D or Yqantg.Decor == false or cfg.Decor == false then
         local sz, show = MASCOT.Size, MASCOT.Show
         local holder = create("Frame", {
             Name = "Mascot", AnchorPoint = Vector2.new(0, 0),
