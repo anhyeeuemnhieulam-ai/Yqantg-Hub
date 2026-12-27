@@ -2280,7 +2280,7 @@ local function playIntro(self)
     Compat.mountGui(g)
     local TextService = svc("TextService")
 
-    -- ===== HEX BOOT: hexagons draw around your avatar, then two doors open (tap after 1 s = skip)
+    -- ===== ECLIPSE CROWN: a 3D crystal assembles inside spinning rings (tap after 1 s = skip)
     local TITLE = "YQANTG"
     local SUBTITLE = "Yqantg Library V" .. tostring(self.Version)
     local LOAD = 2.1                                  -- seconds of the loading phase
@@ -2342,10 +2342,11 @@ local function playIntro(self)
     end
 
     local function body()
-        local VIOLET, LILAC = Color3.fromRGB(190, 130, 255), Color3.fromRGB(226, 202, 255)
-        local INK, WHITE_ = Color3.fromRGB(14, 13, 28), Color3.fromRGB(248, 246, 255)
-        root = create("Frame", { Name = "YqantgIntro", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
-            BorderSizePixel = 0, Active = true, ZIndex = 200, Parent = g })
+        local GOLD, BONE = Color3.fromRGB(232, 196, 128), Color3.fromRGB(246, 240, 232)
+        root = create("Frame", {
+            Name = "YqantgIntro", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
+            BorderSizePixel = 0, Active = true, ZIndex = 200, Parent = g,
+        })
         local t0 = os.clock()
         skipConn = UserInputService.InputBegan:Connect(function(i)
             if os.clock() - t0 < 1.0 then return end
@@ -2353,104 +2354,144 @@ local function playIntro(self)
             if t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Keyboard then skip = true end
         end)
 
-        -- two doors that open at the end
-        local doors = {}
-        for n = 1, 2 do
-            doors[n] = create("Frame", { AnchorPoint = Vector2.new(n - 1, 0), Position = UDim2.fromScale(n - 1, 0),
-                Size = UDim2.new(.5, 1, 1, 0), BackgroundColor3 = INK, BorderSizePixel = 0, ZIndex = 200, Parent = root })
-            create("Frame", { AnchorPoint = Vector2.new(2 - n, 0), Position = UDim2.fromScale(2 - n, 0), Size = UDim2.new(0, 1, 1, 0),
-                BackgroundColor3 = VIOLET, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 201, Name = "Edge", Parent = doors[n] })
+        local view = create("ViewportFrame", {
+            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 201, Parent = root,
+            Ambient = Color3.fromRGB(120, 60, 66), LightColor = Color3.fromRGB(255, 226, 200), LightDirection = Vector3.new(-1, -1, -1),
+        })
+        local eye = create("Camera", { FieldOfView = 40, Parent = view })
+        view.CurrentCamera = eye
+        local dist = 14 / math.clamp(vp.X / vp.Y * 1.6, 0.6, 1)
+        local function solid(size, color, material, shape)
+            return create("Part", { Size = size, Color = color, Material = material or Enum.Material.Neon,
+                Shape = shape or Enum.PartType.Block, Anchored = true, Parent = view })
         end
-        local stage = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5),
-            Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1, ZIndex = 202, Parent = root })
-        local zoom = create("UIScale", { Scale = k, Parent = stage })
 
-        -- a hexagon whose six edges draw themselves; rotating the holder rotates the whole shape
-        local function hexagon(y, radius, thick, color, delay)
-            local holder = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(0, y),
-                Size = UDim2.fromOffset(radius * 2, radius * 2), BackgroundTransparency = 1, Rotation = -60, ZIndex = 202, Parent = stage })
-            local edges = {}
-            for n = 0, 5 do
-                local a, b = math.rad(n * 60), math.rad((n + 1) * 60)
-                local x0, y0 = math.cos(a) * radius, math.sin(a) * radius
-                local x1, y1 = math.cos(b) * radius, math.sin(b) * radius
-                local e = create("Frame", { AnchorPoint = Vector2.new(.5, .5),
-                    Position = UDim2.new(.5, (x0 + x1) / 2, .5, (y0 + y1) / 2), Size = UDim2.fromOffset(0, thick),
-                    Rotation = math.deg(math.atan2(y1 - y0, x1 - x0)), BackgroundColor3 = color, BorderSizePixel = 0, ZIndex = 203, Parent = holder })
-                edges[#edges + 1] = e
-                task.delay(delay + n * 0.07, function()
-                    if alive then tween(e, 0.3, { Size = UDim2.fromOffset(radius + thick, thick) }, Enum.EasingStyle.Quad) end
-                end)
+        -- crown crystal: shards fly in from everywhere and lock onto the edges of an octahedron
+        local R = 1.75
+        local V = { Vector3.new(0, R * 1.25, 0), Vector3.new(0, -R * 1.25, 0), Vector3.new(R, 0, 0),
+                    Vector3.new(-R, 0, 0), Vector3.new(0, 0, R), Vector3.new(0, 0, -R) }
+        local shards = {}
+        for _, e in ipairs({ {1,3},{1,4},{1,5},{1,6},{2,3},{2,4},{2,5},{2,6},{3,5},{5,4},{4,6},{6,3} }) do
+            local a, b = V[e[1]], V[e[2]]
+            local len = (b - a).Magnitude / 5
+            for n = 1, 5 do
+                local mid = a:Lerp(b, (n - 0.5) / 5)
+                local from = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5).Unit * (9 + math.random() * 8)
+                shards[#shards + 1] = {
+                    p = solid(Vector3.new(0.07, 0.07, len * 0.92), e[1] <= 2 and n % 2 == 0 and GOLD or BONE),
+                    home = CFrame.lookAt(mid, b), from = CFrame.new(from) * CFrame.Angles(math.random() * 6, math.random() * 6, 0),
+                    wait = math.random() * 0.55,
+                }
             end
-            task.delay(delay, function()
-                if alive then tween(holder, 1.3, { Rotation = 0 }, Enum.EasingStyle.Quint) end
-            end)
-            return holder, edges
         end
-        local CY_ = -46
-        local outer, outerE = hexagon(CY_, 86, 1, VIOLET, 0.25)
-        local mid, midE = hexagon(CY_, 68, 3, VIOLET, 0.1)
-        local inner, innerE = hexagon(CY_, 52, 1, LILAC, 0.4)
+        local core = solid(Vector3.new(0.1, 0.1, 0.1), CA, Enum.Material.Neon, Enum.PartType.Ball)
 
-        local face = create("ImageLabel", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(0, CY_),
-            Size = UDim2.fromOffset(78, 78), BackgroundColor3 = Color3.fromRGB(31, 31, 54), BorderSizePixel = 0, ImageTransparency = 1,
-            BackgroundTransparency = 1, ZIndex = 204, Parent = stage,
-            Image = "rbxthumb://type=AvatarHeadShot&id=" .. LocalPlayer.UserId .. "&w=150&h=150" })
-        create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = face })
-
-        local function label(str, size, font, color, y)
-            return create("TextLabel", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(420, size + 8),
-                BackgroundTransparency = 1, Text = str, TextSize = size, Font = font, TextColor3 = color, TextTransparency = 1, ZIndex = 205, Parent = stage })
+        -- three gyroscope rings on different axes
+        local rings = {}
+        for n, def in ipairs({ { 2.6, CA, 1.25, 0.0, 0.7 }, { 2.95, GOLD, 0.35, 1.1, -0.5 }, { 3.3, CB, -0.6, -0.9, 0.35 } }) do
+            local segs = {}
+            for i = 1, 32 do
+                segs[i] = solid(Vector3.new(i % 8 == 0 and 0.14 or 0.045, def[1] * 0.14, 0.045), def[2])
+                segs[i].Transparency = 1
+            end
+            rings[n] = { segs = segs, r = def[1], x = def[3], y = def[4], spin = def[5], at = 0.9 + n * 0.22 }
         end
-        local title = label("Yqantg Hub", 34, Enum.Font.GothamBlack, WHITE_, 72)
-        local sub = label("Welcome back, " .. LocalPlayer.DisplayName, 13, Enum.Font.Gotham, LILAC, 102)
-        local status = label("Loading", 10, Enum.Font.Gotham, LILAC, 142)
-        local track = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromOffset(0, 128), Size = UDim2.fromOffset(200, 3),
-            BackgroundColor3 = VIOLET, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 204, Parent = stage })
-        local fill = create("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = LILAC, BorderSizePixel = 0, ZIndex = 205, Parent = track })
-        for _, f in ipairs({ track, fill }) do create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = f }) end
 
-        sfx("Slash", 0.5, 1.3)
-        W(0.7)
-        tween(face, 0.45, { ImageTransparency = 0, BackgroundTransparency = 0 })
-        W(0.35)
+        -- cinema bars + type
+        local bars = {}
+        for i = 1, 2 do
+            bars[i] = create("Frame", { AnchorPoint = Vector2.new(0, i - 1), Position = UDim2.fromScale(0, i - 1),
+                Size = UDim2.fromScale(1, 0), BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, ZIndex = 203, Parent = root })
+            create("Frame", { AnchorPoint = Vector2.new(0, 2 - i), Position = UDim2.fromScale(0, 2 - i), Size = UDim2.new(1, 0, 0, 1),
+                BackgroundColor3 = GOLD, BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = 204, Parent = bars[i] })
+            tween(bars[i], 0.9, { Size = UDim2.fromScale(1, 0.07) }, Enum.EasingStyle.Quint)
+        end
+        local function label(str, size, font, color, y, h)
+            return create("TextLabel", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, y), Size = UDim2.new(1, 0, 0, h),
+                BackgroundTransparency = 1, Text = str, TextSize = size, Font = font, TextColor3 = color, TextTransparency = 1, ZIndex = 205, Parent = root })
+        end
+        local spaced = TITLE:gsub(".", "%0  "):sub(1, -3)
+        local title = label(spaced, math.floor(40 * k), Enum.Font.Bodoni, Color3.new(1, 1, 1), 0.72, 50)
+        local shine = create("UIGradient", { Offset = Vector2.new(-1, 0), Rotation = 12, Parent = title,
+            Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, BONE), ColorSequenceKeypoint.new(0.4, BONE),
+                ColorSequenceKeypoint.new(0.5, GOLD), ColorSequenceKeypoint.new(0.6, BONE), ColorSequenceKeypoint.new(1, BONE) }) })
+        local sub = label(SUBTITLE, math.floor(13 * k), Enum.Font.Garamond, GOLD, 0.80, 18)
+        local status = label("Loading", math.floor(10 * k), Enum.Font.Gotham, BONE, 0.875, 14)
+        local hint = label("Tap to skip", 10, Enum.Font.Gotham, BONE, 0.965, 14)
+        local bar = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .848), Size = UDim2.fromOffset(0, 1),
+            BackgroundColor3 = GOLD, BorderSizePixel = 0, ZIndex = 205, Parent = root })
+        local flashF = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = BONE, BackgroundTransparency = 1,
+            BorderSizePixel = 0, ZIndex = 210, Parent = root })
+        local function flash(a, d) flashF.BackgroundTransparency = a; tween(flashF, d, { BackgroundTransparency = 1 }) end
+
+        local dive, punch = 0, 0
+        conn = RunService.RenderStepped:Connect(function(dt)
+            local t = os.clock() - t0
+            punch = punch * math.max(0, 1 - dt * 5)
+            local d = dist + 5 * (1 - math.min(t / 1.8, 1)) ^ 3 - punch
+            d = d + (0.4 - d) * dive * dive * dive
+            local lift = -1.15 * (1 - dive)
+            eye.CFrame = CFrame.new(math.sin(t * 0.5) * 0.5 * (1 - dive), lift, d) * CFrame.Angles(0, math.sin(t * 0.5) * 0.035 * (1 - dive), 0)
+            local turn = CFrame.Angles(0, t * 0.8, 0)
+            for _, s in ipairs(shards) do
+                local x = math.clamp((t - s.wait) / 1.15, 0, 1)
+                s.p.CFrame = turn * s.from:Lerp(s.home, 1 - (1 - x) ^ 4)
+            end
+            local beat = 0.55 + math.sin(t * 5) * 0.05
+            local cs = math.clamp((t - 1.5) * 3, 0.1, 1) * beat * 1.6
+            core.Size = Vector3.new(cs, cs, cs)
+            core.CFrame = turn
+            for _, r in ipairs(rings) do
+                local x = math.clamp((t - r.at) / 0.7, 0, 1)
+                local rad = r.r * (1 + (1 - x) ^ 3 * 1.8)
+                local base = CFrame.Angles(r.x, r.y + t * r.spin * 0.6, t * r.spin)
+                for i, p in ipairs(r.segs) do
+                    p.Transparency = 1 - x
+                    p.CFrame = base * CFrame.Angles(0, 0, i / 32 * math.pi * 2) * CFrame.new(rad, 0, 0)
+                end
+            end
+        end)
+
+        sfx("Slash", 0.6, 0.6)
+        shatter(8, 1.0, 0.3)
+        W(1.7)
         if not skip then
-            sfx("Impact", 0.7, 1.2, 3)
-            zoom.Scale = k * 1.08
-            tween(zoom, 0.6, { Scale = k }, Enum.EasingStyle.Quint)
+            punch = 1.6
+            flash(0.15, 0.55)
+            sfx("Impact", 1.3, 0.8, 4)
+            shatter(8, 0.4, 0.55)
+            title.Position = UDim2.fromScale(.5, .75)
+            tween(title, 0.7, { TextTransparency = 0, Position = UDim2.fromScale(.5, .72) }, Enum.EasingStyle.Quint)
+            W(0.3)
+            tween(sub, 0.5, { TextTransparency = 0 })
+            tween(status, 0.5, { TextTransparency = 0.35 })
+            tween(hint, 0.5, { TextTransparency = 0.6 })
+            tween(shine, 1.4, { Offset = Vector2.new(1, 0) }, Enum.EasingStyle.Sine)
         end
-        tween(title, 0.5, { TextTransparency = 0 })
-        W(0.15)
-        tween(sub, 0.5, { TextTransparency = 0.15 })
-        tween(status, 0.5, { TextTransparency = 0.4 })
-        tween(track, 0.5, { BackgroundTransparency = 0.8 })
-
         local start = os.clock()
         while not skip do
             local a = math.clamp((os.clock() - start) / LOAD, 0, 1)
-            local e = 1 - (1 - a) ^ 3
-            fill.Size = UDim2.fromScale(e, 1)
-            status.Text = a < 1 and (math.floor(a * 100) .. "%") or "Ready"
-            local dt = RunService.Heartbeat:Wait()
-            if os.clock() - t0 > 1.8 then outer.Rotation = outer.Rotation + dt * 14; inner.Rotation = inner.Rotation - dt * 22 end
+            bar.Size = UDim2.fromOffset(220 * k * (1 - (1 - a) ^ 3), 1)
+            status.Text = a < 1 and ("Loading  " .. math.floor(a * 100) .. "%") or "Ready"
             if a >= 1 then break end
+            RunService.Heartbeat:Wait()
         end
         W(0.25)
 
-        -- exit: the emblem folds away, the doors slide apart
-        sfx("Slash", 0.9, 1)
-        for _, o in ipairs({ title, sub, status }) do tween(o, 0.2, { TextTransparency = 1 }) end
-        tween(face, 0.2, { ImageTransparency = 1, BackgroundTransparency = 1 })
-        for _, list in ipairs({ outerE, midE, innerE }) do
-            for _, e in ipairs(list) do tween(e, 0.25, { BackgroundTransparency = 1 }) end
-        end
-        tween(track, 0.2, { BackgroundTransparency = 1 }); tween(fill, 0.2, { BackgroundTransparency = 1 })
-        task.wait(0.25)
-        for n, d in ipairs(doors) do
-            d.Edge.BackgroundTransparency = 0
-            tween(d, 0.6, { Position = UDim2.fromScale(n == 1 and -0.52 or 1.52, 0) }, Enum.EasingStyle.Quart, Enum.EasingDirection.InOut)
-        end
-        task.wait(0.62)
+        -- exit: dive through the crystal, one clean flash, reveal the game
+        sfx("Slash", 1.1, 0.8)
+        for _, o in ipairs({ title, sub, status, hint }) do tween(o, 0.25, { TextTransparency = 1 }) end
+        tween(bar, 0.25, { BackgroundTransparency = 1 })
+        local s0 = os.clock()
+        repeat
+            dive = math.clamp((os.clock() - s0) / 0.6, 0, 1)
+            RunService.RenderStepped:Wait()
+        until dive >= 1
+        flash(0, 0.55)
+        view.Visible = false
+        root.BackgroundTransparency = 1
+        for i = 1, 2 do tween(bars[i], 0.4, { Size = UDim2.fromScale(1, 0) }, Enum.EasingStyle.Quint) end
+        task.wait(0.55)
     end
 
     pcall(body)                                   -- an intro error can never break the library
@@ -5421,7 +5462,6 @@ Yqantg.P3D = {}
 
     local function buildDecor()
         for _, list in pairs(decor) do table.clear(list) end
-        if Yqantg.Hex then return end
         local function make(name, material, transparency)
             local p = part(name, transparency)
             p.CanQuery, p.Material = false, material
@@ -5507,7 +5547,7 @@ Yqantg.P3D = {}
         pose = cf
         panel.CFrame = veiled and cf * CFrame.new(0, 0, 200) or cf
 
-        for n, p in ipairs(edges) do p.LocalTransparencyModifier = (shown and not veiled and (Yqantg.Layout3D or 1) == 1 and not (Yqantg.Hex and n > 1)) and 0 or 1 end
+        for _, p in ipairs(edges) do p.LocalTransparencyModifier = (shown and not veiled and (Yqantg.Layout3D or 1) == 1) and 0 or 1 end
         local whole = shown and not veiled and (Yqantg.Layout3D or 1) == 1 and Yqantg.Depth > 0.05
         if not shown then
             for _, group in pairs(decor) do
@@ -5906,18 +5946,18 @@ Yqantg.FX3D = {}
         folder.Name = "YqantgFX3D"
         folder.Parent = workspace
         for n, dir in ipairs({ 1, -1 }) do
-            for i = 1, Yqantg.Hex and 0 or 28 do
+            for i = 1, 28 do
                 rings[#rings + 1] = { p = part(Vector3.one * 0.05, WHITE3:Lerp(Color3.new(0, 0, 0), 0.5 - 0.5 * math.cos(i / 28 * math.pi * 2 + n * math.pi))),
                     a = i / 28 * math.pi * 2, speed = 0.45 * dir, dir = dir, r = 1.12 + n * 0.1 }
             end
         end
-        for i = 1, Yqantg.Hex and 0 or 8 do gems[i] = { p = part(Vector3.one * 0.1, i % 3 == 0 and WHITE3 or CYAN) } end
-        for i = 1, Yqantg.Hex and 0 or 20 do
+        for i = 1, 8 do gems[i] = { p = part(Vector3.one * 0.1, i % 3 == 0 and WHITE3 or CYAN) } end
+        for i = 1, 20 do
             motes[i] = { p = part(Vector3.one * 0.05, CYAN, Enum.PartType.Ball), x = math.random() * 2 - 1, speed = 0.08 + math.random() * 0.14 }
         end
         -- every tap throws a small 3D burst
         tapConn = UserInputService.InputBegan:Connect(function(i)
-            if not shown or Yqantg.Hex then return end
+            if not shown then return end
             if i.UserInputType ~= Enum.UserInputType.Touch and i.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
             local inset = game:GetService("GuiService"):GetGuiInset()
             local x, y = i.Position.X + inset.X, i.Position.Y + inset.Y
@@ -6018,10 +6058,10 @@ Yqantg.HexUI = {}
         local half = function() return root.Size.X.Offset / 2 end
         local _, left = H.poly(top, half() - 66, 54, { { 0, 0, 0 }, { 1, 0, 0 }, { 1, -22, .5 }, { 1, 0, 1 }, { 0, 0, 1 } },
             { pos = UDim2.fromOffset(32, 9) })
-        local right, redrawR = H.poly(top, half() - 122, 54, { { 0, 0, 0 }, { 1, -22, 0 }, { 1, 0, .5 }, { 1, -22, 1 }, { 0, 0, 1 }, { 0, 22, .5 } },
+        local right, redrawR = H.poly(top, half() - 86, 54, { { 0, 0, 0 }, { 1, -22, 0 }, { 1, 0, .5 }, { 1, -22, 1 }, { 0, 0, 1 }, { 0, 22, .5 } },
             { pos = UDim2.new(.5, 36, 0, 9) })
-        root:GetPropertyChangedSignal("Size"):Connect(function() left(half() - 66); redrawR(half() - 122) end)
-        H.poly(top, 66, 60, AVA, { pos = UDim2.fromOffset(12, 6), line = "Accent", fill = "Panel", thick = 2, z = 1 })
+        root:GetPropertyChangedSignal("Size"):Connect(function() left(half() - 66); redrawR(half() - 86) end)
+        H.poly(top, 66, 60, AVA, { pos = UDim2.fromOffset(12, 6), line = "Accent", fill = "Panel", thick = 3, z = 1 })
         avatar.Position, avatar.Size, avatar.ZIndex = UDim2.fromOffset(21, 12), UDim2.fromOffset(48, 48), 2
         avatar:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
         title.Position, title.Size, title.ZIndex = UDim2.fromOffset(88, 17), UDim2.new(.5, -130, 0, 22), 3
@@ -6059,6 +6099,14 @@ Yqantg.HexUI = {}
         for y = 30, 760, 44 do
             local f = create("Frame", { Position = UDim2.fromOffset(0, y), Size = UDim2.new(1, 0, 0, 1), BorderSizePixel = 0, BackgroundTransparency = .82, ZIndex = 0, Parent = main })
             bind(f, "BackgroundColor3", "Stroke")
+        end
+        for _, sx in ipairs({ 0, 1 }) do
+            local box = create("Frame", { AnchorPoint = Vector2.new(sx, .5), Position = UDim2.new(sx, sx == 0 and 3 or -3, .5, top / 2),
+                Size = UDim2.fromOffset(12, 260), BackgroundTransparency = 1, Active = false, ZIndex = 5, Parent = main })
+            local function X(v) return sx == 0 and v or 12 - v end
+            H.line(box, X(12), 0, X(6), 14, 3); H.line(box, X(6), 14, X(6), 100, 3)
+            H.line(box, X(9), 108, X(1), 130, 4); H.line(box, X(1), 130, X(9), 152, 4)
+            H.line(box, X(6), 160, X(6), 246, 3); H.line(box, X(6), 246, X(12), 260, 3)
         end
     end
 
@@ -6104,7 +6152,7 @@ Yqantg.HexUI = {}
     -- hexagonal tab button; returns a function that lights it up
     function H.tab(button, name, width)
         local off = H.poly(button, width, 32, HEXA, { z = 1 })
-        local on = H.poly(button, width, 32, HEXA, { fill = "Btn1", line = "Accent", thick = 1.4, z = 1 })
+        local on = H.poly(button, width, 32, HEXA, { fill = "Btn1", line = "Glow1", thick = 2.4, z = 1 })
         on.Visible = false
         tabIcon(button, name)
         return function(state) on.Visible, off.Visible = state, not state end
@@ -6131,9 +6179,9 @@ Yqantg.HexUI = {}
             local f = create("Frame", { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundTransparency = 1, Parent = board })
             H.poly(f, w, h, pts, { z = 1 })
             if accent then       -- glowing slanted edges on both ends
-                H.line(f, 24, 0, 0, h, 2, 2); H.line(f, 0, h, 34, h, 2, 2)
-                H.line(f, w - 30, 0, w, 0, 2, 2); H.line(f, w, 0, w - 8, h * .3, 2, 2)
-                H.line(f, w - 14, h * .65, w - 24, h, 2, 2)
+                H.line(f, 24, 0, 0, h, 4, 2); H.line(f, 0, h, 34, h, 3, 2)
+                H.line(f, w - 30, 0, w, 0, 3, 2); H.line(f, w, 0, w - 8, h * .3, 4, 2)
+                H.line(f, w - 14, h * .65, w - 24, h, 4, 2)
             end
             return f
         end
@@ -6201,32 +6249,12 @@ Yqantg.HexUI = {}
             Ambient = Color3.fromRGB(175, 165, 205), LightColor = WHITE, LightDirection = Vector3.new(-.4, -.6, -.7), ZIndex = 4, Parent = board })
         local cam = create("Camera", { FieldOfView = 30, Parent = view })
         view.CurrentCamera = cam
-        local world = create("WorldModel", { Parent = view })   -- animations only play inside a WorldModel
-        local drag, lastX, turned = nil, 0, 0
-        view.Active = true
-        view.InputBegan:Connect(function(i) if isPress(i) then drag, lastX = i, i.Position.X end end)
-        connect(UserInputService.InputChanged, function(i)
-            if drag and ownsMove(drag, i) then turned = turned + (i.Position.X - lastX) * 0.015; lastX = i.Position.X end
-        end)
-        connect(UserInputService.InputEnded, function(i) if drag and ownsEnd(drag, i) then drag = nil end end)
         task.spawn(function()
             local t0 = os.clock()
             while not LocalPlayer.Character and os.clock() - t0 < 5 do task.wait(.2) end
             task.wait(1)
-            local ch = LocalPlayer.Character
-            if not ch then return end
-            local live = ch:FindFirstChildOfClass("Humanoid")
-            local r6 = live and live.RigType == Enum.HumanoidRigType.R6
-            -- use the game's own idle / wave when the character has them
-            local function animId(group, fallback)
-                local script = ch:FindFirstChild("Animate")
-                local folder = script and script:FindFirstChild(group)
-                local a = folder and folder:FindFirstChildOfClass("Animation")
-                return a and a.AnimationId or fallback
-            end
-            local idleId = animId("idle", "rbxassetid://" .. (r6 and 180435571 or 507766388))
-            local waveId = animId("wave", "rbxassetid://" .. (r6 and 128777973 or 507770239))
             local ok, model = pcall(function()
+                local ch = LocalPlayer.Character
                 local old = ch.Archivable
                 ch.Archivable = true
                 local c = ch:Clone()
@@ -6236,34 +6264,15 @@ Yqantg.HexUI = {}
             if not ok or not model then return end
             for _, d in ipairs(model:GetDescendants()) do
                 if d:IsA("BaseScript") or d:IsA("Sound") then d:Destroy()
-                elseif d:IsA("BasePart") then d.Anchored = d.Name == "HumanoidRootPart"; d.CanCollide = false end
+                elseif d:IsA("BasePart") then d.Anchored = true end
             end
-            model.Parent = world
-            model:PivotTo(CFrame.new())
+            model.Parent = view
             local cf, size = model:GetBoundingBox()
-            local dist = size.Y / 2 / math.tan(math.rad(15)) * 1.15 + size.Z
+            local dist = size.Y / 2 / math.tan(math.rad(15)) * 1.1 + size.Z
             local face = model:GetPivot().LookVector
-            local function play(id, looped)
-                local track
-                pcall(function()
-                    local hum = model:FindFirstChildOfClass("Humanoid")
-                    local animator = hum:FindFirstChildOfClass("Animator") or create("Animator", { Parent = hum })
-                    track = animator:LoadAnimation(create("Animation", { AnimationId = id }))
-                    track.Looped = looped
-                    track.Priority = looped and Enum.AnimationPriority.Idle or Enum.AnimationPriority.Action
-                    track:Play(0.2)
-                end)
-                return track
-            end
-            play(idleId, true)
-            local nextWave = os.clock() + 2
-            local spin, last = 0, nil
+            face = Vector3.new(face.X, 0, face.Z).Unit
             animate(view, function(t)
-                if t > nextWave then nextWave = t + 9; play(waveId, false) end
-                -- full 360 spin (40 deg/s), paused while dragging
-                if last and not drag then spin = spin + math.rad(40) * (t - last) end
-                last = t
-                local dir = CFrame.Angles(0, turned + spin, 0):VectorToWorldSpace(face)
+                local dir = CFrame.Angles(0, math.sin(t * .8) * .45, 0):VectorToWorldSpace(face)
                 cam.CFrame = CFrame.lookAt(cf.Position + dir * dist, cf.Position)
             end)
         end)
