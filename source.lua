@@ -2293,7 +2293,7 @@ local function playIntro(self)
     -- ===== HOLO SUMMON: your 3D avatar is scanned in on a hologram pad inside a HUD (tap = skip)
     local VIOLET, PINK = Color3.fromRGB(120, 120, 128), Color3.fromRGB(225, 225, 232)
     local CYAN, WHITE, DARK = Color3.fromRGB(255, 255, 255), Color3.new(1, 1, 1), Color3.fromRGB(0, 0, 0)
-    local DUR = 5.6
+    local DUR = 8
     local conn, skipConn
     local skip = false
 
@@ -2417,14 +2417,14 @@ local function playIntro(self)
             local o, home = q[1], q[2]
             o.Position = home + UDim2.fromOffset(q[3], q[4])
             o.Visible = true
-            tween(o, .65, { Position = home }, Enum.EasingStyle.Quint)
+            tween(o, 1.2, { Position = home }, Enum.EasingStyle.Quint)
         end
         sfx("Slash", .5, .6)
-        tween(sc, .9, { Scale = base }, Enum.EasingStyle.Quint)
+        tween(sc, 1.6, { Scale = base }, Enum.EasingStyle.Quint)
         sfx("Impact", .7, .7)
         while not skip and os.clock() - t0 < DUR do
             local t = os.clock() - t0
-            while shown < #blocks and t > .35 + shown * .14 do reveal(); sfx("Shard", .2, 1.2) end
+            while shown < #blocks and t > .6 + shown * .3 do reveal(); sfx("Shard", .2, 1.2) end
             local a = math.clamp(t / (DUR - .5), 0, 1)
             bar.Size = UDim2.fromOffset(520 * a, 2)
             status.Text = a < 1 and ("> loading " .. math.floor(a * 100) .. "%") or ("> welcome, " .. LocalPlayer.DisplayName)
