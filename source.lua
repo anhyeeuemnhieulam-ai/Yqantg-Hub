@@ -5755,6 +5755,7 @@ Yqantg.P3D = {}
     local surface, panel, folder, root
     local edges, open = {}, 0
     local veiled = false
+    local pose = CFrame.new()
 
     local function part(name, transparency)
         local p = Instance.new("Part")
@@ -5818,7 +5819,8 @@ Yqantg.P3D = {}
         local cf = cam.CFrame
             * CFrame.new(0, 0, -DIST - (1 - e) * 3)
             * CFrame.Angles(math.rad((TILT_X - my * 7) * k), math.rad((TILT_Y + mx * 9) * k + (1 - e) * 65), 0)
-        panel.CFrame = cf
+        pose = cf
+        panel.CFrame = veiled and cf * CFrame.new(0, 0, 200) or cf
 
         for _, p in ipairs(edges) do p.LocalTransparencyModifier = (shown and not veiled) and 0 or 1 end
         if not shown then return end
@@ -5877,30 +5879,74 @@ Yqantg.P3D = {}
     end
     function P.setRoot(r) root = r end
 
-    function P.veil(on)
-        veiled = on
-        if surface then surface.Enabled = not on end
+    function P.veil(on) veiled = on end
+
+    -- draw the part of the window that falls inside one quarter (flat copy, cut by math)
+    local function slice(holder, origin, half, textScale)
+        local count = 0
+        local function add(obj, clipA, clipB)
+            if not obj:IsA("GuiObject") or not obj.Visible or count >= 160 then return end
+            local a, sz = obj.AbsolutePosition, obj.AbsoluteSize
+            local b = a + sz
+            local x0, y0 = math.max(a.X, clipA.X), math.max(a.Y, clipA.Y)
+            local x1, y1 = math.min(b.X, clipB.X), math.min(b.Y, clipB.Y)
+            local inside = x1 - x0 >= 2 and y1 - y0 >= 2
+            local whole = inside and x0 <= a.X + 1 and y0 <= a.Y + 1 and x1 >= b.X - 1 and y1 >= b.Y - 1
+            if inside then
+                local solid = obj.BackgroundTransparency < 0.9
+                local text = whole and (obj:IsA("TextLabel") or obj:IsA("TextButton")) and obj.Text ~= "" and obj.TextTransparency < 0.9
+                local image = whole and (obj:IsA("ImageLabel") or obj:IsA("ImageButton")) and obj.Image ~= "" and obj.ImageTransparency < 0.9
+                if solid or text or image then
+                    count = count + 1
+                    local f = Instance.new(text and "TextLabel" or image and "ImageLabel" or "Frame")
+                    f.Position = UDim2.fromOffset(x0 - origin.X, y0 - origin.Y)
+                    f.Size = UDim2.fromOffset(x1 - x0, y1 - y0)
+                    f.BorderSizePixel, f.ZIndex = 0, count
+                    f.BackgroundColor3 = obj.BackgroundColor3
+                    f.BackgroundTransparency = solid and obj.BackgroundTransparency or 1
+                    if text then
+                        f.Text, f.Font, f.TextColor3 = obj.Text, obj.Font, obj.TextColor3
+                        f.TextSize = obj.TextSize * textScale
+                        f.TextXAlignment, f.TextYAlignment = obj.TextXAlignment, obj.TextYAlignment
+                    elseif image then
+                        f.Image, f.ScaleType = obj.Image, obj.ScaleType
+                    end
+                    local grad = obj:FindFirstChildOfClass("UIGradient")
+                    if grad and solid then
+                        local g = Instance.new("UIGradient")
+                        g.Color, g.Rotation, g.Transparency = grad.Color, grad.Rotation, grad.Transparency
+                        g.Parent = f
+                    end
+                    f.Parent = holder
+                end
+            end
+            if obj.ClipsDescendants or obj:IsA("ScrollingFrame") or obj:IsA("CanvasGroup") then
+                if not inside then return end
+                clipA, clipB = Vector2.new(x0, y0), Vector2.new(x1, y1)
+            end
+            local kids = obj:GetChildren()
+            local order = {}
+            for n, k in ipairs(kids) do order[k] = n end
+            table.sort(kids, function(p, q)
+                local pz = p:IsA("GuiObject") and p.ZIndex or 0
+                local qz = q:IsA("GuiObject") and q.ZIndex or 0
+                if pz ~= qz then return pz < qz end
+                return order[p] < order[q]
+            end)
+            for _, k in ipairs(kids) do add(k, clipA, clipB) end
+        end
+        add(root, origin, origin + half)
     end
 
-    -- cut the window into 4 real 3D pieces that swirl in and lock together
-    function P.assemble()
+    -- cut the window into 4 pieces that swirl in and lock together
+    function P.assemble(textScale)
         if not (surface and root and root.Visible) then return P.veil(false) end
         local pieces = {}
         local ok, err = pcall(function()
-            local a, sz = root.AbsolutePosition, root.AbsoluteSize
-            local center = a + sz / 2
-            local half = Vector2.new(math.ceil(sz.X / 2) + 10, math.ceil(sz.Y / 2) + 10)
-
-            -- the UI is built unclonable: allow it only for this one snapshot
-            local all = root:GetDescendants()
-            table.insert(all, root)
-            for _, d in ipairs(all) do d.Archivable = true end
-            local cloned, snapshot = pcall(root.Clone, root)
-            for _, d in ipairs(all) do d.Archivable = false end
-            if not cloned or not snapshot then return end
-
-            for n, q in ipairs({ { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } }) do
-                local mid = center + Vector2.new(q[1] * half.X / 2, q[2] * half.Y / 2)
+            local a, half = root.AbsolutePosition, root.AbsoluteSize / 2
+            local v = surface.CanvasSize
+            for n, q in ipairs({ { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }) do
+                local origin = a + Vector2.new(q[1] * half.X, q[2] * half.Y)
                 local p = part("Piece", 1)
                 p.CanQuery = false
                 local g = Instance.new("SurfaceGui")
@@ -5908,38 +5954,36 @@ Yqantg.P3D = {}
                 g.SizingMode, g.CanvasSize = Enum.SurfaceGuiSizingMode.FixedSize, half
                 g.AlwaysOnTop, g.LightInfluence, g.ResetOnSpawn = true, 0, false
                 g.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-                local c = snapshot:Clone()
-                c.Position = UDim2.fromOffset(center.X - (mid.X - half.X / 2), center.Y - (mid.Y - half.Y / 2))
-                -- SurfaceGui lets content spill past its canvas: a CanvasGroup really cuts it
-                local clip = Instance.new("CanvasGroup")
-                clip.Size, clip.BackgroundTransparency, clip.BorderSizePixel = UDim2.fromScale(1, 1), 1, 0
-                clip.ClipsDescendants = true
-                c.Parent = clip
-                clip.Parent = g
+                local holder = Instance.new("Frame")
+                holder.Size, holder.BorderSizePixel = UDim2.fromScale(1, 1), 0
+                holder.BackgroundColor3 = Color3.fromRGB(3, 13, 27)
+                local st = Instance.new("UIStroke")
+                st.Color, st.Thickness, st.Parent = CYAN, 2, holder
+                slice(holder, origin, half, textScale or 1)
+                holder.Parent = g
                 g.Parent = surface.Parent
-                pieces[n] = { part = p, gui = g, mid = mid }
+                pieces[n] = { part = p, gui = g, mid = origin + half / 2 }
             end
-            snapshot:Destroy()
 
-            local T, t0 = 1.6, os.clock()
+            local T, t = 1.5, 0
             repeat
-                local px = panel.Size.Y / surface.CanvasSize.Y
-                local v = surface.CanvasSize
+                local px = panel.Size.Y / v.Y
                 for n, pc in ipairs(pieces) do
-                    local x = math.clamp((os.clock() - t0 - (n - 1) * 0.1) / (T - 0.3), 0, 1)
+                    local x = math.clamp((t - (n - 1) * 0.08) / (T - 0.25), 0, 1)
                     local k = (1 - x) ^ 3            -- 1 = far away, 0 = in place
                     local home = Vector3.new((pc.mid.X - v.X / 2) * px, (v.Y / 2 - pc.mid.Y) * px, 0)
                     local swirl = CFrame.Angles(0, 0, k * 2.4):VectorToWorldSpace(home * (1 + 2.2 * k))
                     pc.part.Size = Vector3.new(half.X * px, half.Y * px, 0.05)
-                    pc.part.CFrame = panel.CFrame * CFrame.new(swirl + Vector3.new(0, 0, k))
-                        * CFrame.Angles(0, k * 1.3, k * 2.6)
+                    pc.part.CFrame = pose * CFrame.new(swirl + Vector3.new(0, 0, k)) * CFrame.Angles(0, k * 1.3, k * 2.6)
                 end
-                RunService.RenderStepped:Wait()
-            until os.clock() - t0 >= T or not (root and root.Visible)
+                -- clamp the step so one slow frame cannot make the pieces jump
+                t = t + math.min(RunService.RenderStepped:Wait(), 1 / 30)
+            until t >= T or not (root and root.Visible)
         end)
-        for _, pc in ipairs(pieces) do pc.gui:Destroy(); pc.part:Destroy() end
         open = 1          -- already in place: skip the swing-in
         P.veil(false)
+        RunService.RenderStepped:Wait()
+        for _, pc in ipairs(pieces) do pc.gui:Destroy(); pc.part:Destroy() end
         if not ok then warn("[Yqantg] assemble: " .. tostring(err)) end
     end
     function P.destroy()
@@ -7288,7 +7332,7 @@ function Yqantg:CreateWindow(cfg)
                 if first and Yqantg.Panel3D then
                     Ent.settle()                  -- everything in its final state ...
                     task.wait(0.35)
-                    Yqantg.P3D.assemble()         -- ... then the 4 pieces fly together
+                    Yqantg.P3D.assemble(Window._scale)       -- ... then the 4 pieces fly together
                     return
                 end
                 Ent.chrome(0)
