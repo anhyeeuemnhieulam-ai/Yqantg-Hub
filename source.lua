@@ -2987,6 +2987,7 @@ local function newRow(section, height)
     row.ClipsDescendants = true
     corner(row, 6)
     if HY() then row.BackgroundTransparency = 0.38 end   -- frosted glass tile
+    if Yqantg.Hex then row.BackgroundTransparency = 0.45 end   -- let the artwork show through
     local sh = sheen(row, 90, 228)
     local st = stroke(row, "Stroke", 1, 0.66)
     local stBev = bevelGrad(st)
@@ -8009,7 +8010,7 @@ function Yqantg:CreateWindow(cfg)
         if Window._pill and not Window._pillGlass then Window._pill.BackgroundTransparency = fl and 1 or 0.22; rim(Window._pill, not fl) end
         for _, p in ipairs(Window._panels) do
             if p.frame.Parent and not p.glass then            -- glass sections draw themselves (gradient fill + rim)
-                p.frame.BackgroundTransparency = (p.clear or fl) and 1 or (on and 0.35 or 0)
+                p.frame.BackgroundTransparency = (p.clear or fl) and 1 or (Yqantg.Hex and 0.75 or (on and 0.35 or 0))
                 rim(p.frame, not fl)
             end
         end
