@@ -8019,7 +8019,28 @@ function Yqantg:CreateWindow(cfg)
         end
         top.BackgroundTransparency  = HY() and 1 or (on and 0.25 or 0)
         if HY() then content.BackgroundTransparency = fl and 1 or (Yqantg.Hex and 0.9 or 0.3); rim(content, not fl) end
-        if Yqantg.Hex then side.BackgroundTransparency, top.BackgroundTransparency = 1, 1; rim(side, false) end
+        if Yqantg.Hex then
+            side.BackgroundTransparency, top.BackgroundTransparency = 1, 1; rim(side, false)
+            -- the dock and topbar are separate panels: give each its own aligned slice of the artwork
+            for _, q in ipairs({ { top, 0 }, { side, TOP } }) do
+                local panel, y = q[1], q[2]
+                for _, c in ipairs(panel:GetChildren()) do          -- no solid sheets left over
+                    if c.ClassName == "Frame" and c.Size.X.Scale >= .9 and c.Size.Y.Scale >= .9 and c.Name ~= "ArtSlice" then
+                        c.BackgroundTransparency = 1
+                    end
+                end
+                if not panel:FindFirstChild("ArtSlice") then
+                    local clip = create("Frame", { Name = "ArtSlice", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+                        BorderSizePixel = 0, ClipsDescendants = true, ZIndex = -5, Parent = panel })
+                    local pic = art(clip, MENU_BG, 0, .15)
+                    local function align()
+                        pic.Position, pic.Size = UDim2.fromOffset(0, -y), UDim2.fromOffset(Root.Size.X.Offset, Root.Size.Y.Offset)
+                    end
+                    align()
+                    Root:GetPropertyChangedSignal("Size"):Connect(align)
+                end
+            end
+        end
     end
     function Window:SetBackgroundTransparency(t)
         Window._bgAlpha = math.clamp(tonumber(t) or 0.6, 0, 1)
