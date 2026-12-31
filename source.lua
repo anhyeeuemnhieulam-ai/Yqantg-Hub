@@ -237,8 +237,8 @@ local Yqantg = {
     Flags        = {},
     Options      = {},
     Windows      = {},
-    CurrentTheme = "Premium",
-    Style        = "HyperOS",   -- "Float" (no frame, luxe) | "HyperOS" (soft light glass islands) | "Classic" (old neon look)
+    CurrentTheme = "System",
+    Style        = "Classic",   -- "Float" (no frame, luxe) | "HyperOS" (soft light glass islands) | "Classic" (old neon look)
     TapOutsideToClose = false,
     Island       = true,      -- Dynamic Island pill at the top of the screen
     ConfigFolder = "YqantgUI",
@@ -422,18 +422,15 @@ Yqantg.Themes["HyperOS Rose"] = th(C(255, 134, 184), C(255, 178, 130), C(255, 25
     C(26, 14, 24), C(36, 20, 34), C(50, 30, 48), C(66, 42, 64), C(190, 130, 168), C(255, 244, 250), C(196, 156, 184))
 Yqantg.Themes["HyperOS Mint"] = th(C(112, 236, 204), C(112, 190, 255), C(255, 255, 255), C(90, 160, 150), C(52, 190, 160), C(18, 64, 70),
     C(10, 22, 26), C(14, 32, 38), C(22, 46, 54), C(32, 62, 72), C(100, 170, 170), C(240, 255, 252), C(140, 186, 184))
--- Premium: ink-navy glass + champagne gold (default)
-Yqantg.Themes.Premium = th(C(222, 194, 140), C(166, 132, 82), C(250, 232, 192), C(20, 16, 10), C(66, 56, 40), C(22, 20, 20),
-    C(11, 13, 18), C(15, 18, 24), C(21, 24, 32), C(30, 34, 44), C(78, 72, 62), C(244, 240, 232), C(156, 158, 168))
 -- order shown in Settings > THEME (themes added later by you are appended alphabetically)
-Yqantg.ThemeOrder = { "Premium", "Black Crimson", "Luxe", "HyperOS", "HyperOS Rose", "HyperOS Mint", "Kurenai", "Shinobi", "Raiden", "Oni", "Onyx", "Steel", "Obsidian", "Eclipse", "Graphite", "Crimson", "Ocean", "Emerald", "Violet", "Sunset", "Sakura", "Gold", "Cyber", "Midnight", "Mint" }
+Yqantg.ThemeOrder = { "Black Crimson", "Luxe", "HyperOS", "HyperOS Rose", "HyperOS Mint", "Kurenai", "Shinobi", "Raiden", "Oni", "Onyx", "Steel", "Obsidian", "Eclipse", "Graphite", "Crimson", "Ocean", "Emerald", "Violet", "Sunset", "Sakura", "Gold", "Cyber", "Midnight", "Mint" }
 
 -- status = shades of white / grey (the icons tell them apart)
 local Status = {
-    Success = { Color3.fromRGB(255, 255, 255), "check", "SUCCESS" },
-    Error   = { Color3.fromRGB(224, 224, 230), "cross", "ERROR" },
-    Warning = { Color3.fromRGB(184, 184, 192), "!", "WARNING" },
-    Info    = { Color3.fromRGB(146, 146, 156), "i", "INFO" },
+    Success = { Color3.fromRGB(72, 240, 170), "check", "SUCCESS" },
+    Error   = { Color3.fromRGB(255, 84, 128), "cross", "ERROR" },
+    Warning = { Color3.fromRGB(255, 196, 80), "!", "WARNING" },
+    Info    = { Color3.fromRGB(0, 224, 255), "i", "INFO" },
 }
 
 ----------------------------------------------------------------------
@@ -1767,12 +1764,12 @@ end
 ----------------------------------------------------------------------
 do
     local def = {
-        Tint  = Color3.fromRGB(28, 32, 42),
-        Hi    = Color3.fromRGB(198, 184, 156),
-        Lo    = Color3.fromRGB(7, 9, 13),
-        Edge  = Color3.fromRGB(214, 190, 142),
-        Gloss = 0.28,
-        Body  = 0.72,
+        Tint  = Color3.fromRGB(36, 22, 72),
+        Hi    = Color3.fromRGB(150, 220, 255),
+        Lo    = Color3.fromRGB(6, 3, 16),
+        Edge  = Color3.fromRGB(150, 120, 255),
+        Gloss = 0.7,
+        Body  = 0.66,
         Veil  = 0.9,
     }
     Yqantg.Glass = Yqantg.Glass or {}
@@ -2311,7 +2308,7 @@ local function playIntro(self)
     Compat.mountGui(g)
 
     -- ===== HOLO SUMMON: your 3D avatar is scanned in on a hologram pad inside a HUD (tap = skip)
-    local VIOLET, PINK = Color3.fromRGB(120, 120, 128), Color3.fromRGB(225, 225, 232)
+    local VIOLET, PINK = Color3.fromRGB(168, 112, 255), Color3.fromRGB(0, 224, 255)
     local CYAN, WHITE, DARK = Color3.fromRGB(255, 255, 255), Color3.new(1, 1, 1), Color3.fromRGB(0, 0, 0)
     local DUR = 8
     local conn, skipConn
@@ -2326,7 +2323,7 @@ local function playIntro(self)
 
     local function body()                              -- the intro IS the menu: built with the real HexUI parts
         local H = Yqantg.HexUI
-        if not self.CurrentTheme or self.CurrentTheme ~= "Premium" then self:SetTheme("Premium") end
+        if not self.CurrentTheme or self.CurrentTheme ~= "Hex HUD" then self:SetTheme("Hex HUD") end
         local root = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
             BorderSizePixel = 0, Active = true, Parent = g })
         art(root, INTRO_BG, -3, .3)
@@ -6014,9 +6011,9 @@ end)()
 ----------------------------------------------------------------------
 -- HEX HUD skin (violet hexagonal HUD).  Off: set Yqantg.Hex = false before CreateWindow
 ----------------------------------------------------------------------
-Yqantg.Hex = false
-Yqantg.Themes["Hex HUD"] = th(C(205, 205, 212), C(120, 120, 128), C(255, 255, 255), C(8, 8, 10), C(74, 74, 82), C(22, 22, 26),
-    C(5, 5, 7), C(9, 9, 11), C(14, 14, 17), C(24, 24, 28), C(92, 92, 100), C(245, 245, 248), C(150, 150, 158))
+Yqantg.Hex = true
+Yqantg.Themes["Hex HUD"] = th(C(168, 112, 255), C(0, 224, 255), C(214, 170, 255), C(20, 4, 48), C(108, 52, 210), C(24, 12, 54),
+    C(9, 6, 20), C(14, 9, 30), C(21, 14, 44), C(34, 23, 68), C(128, 92, 230), C(246, 242, 255), C(170, 160, 210))
 table.insert(Yqantg.ThemeOrder, 1, "Hex HUD")
 Yqantg.HexUI = {}
 ;(function()
