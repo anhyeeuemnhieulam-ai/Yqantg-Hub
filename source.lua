@@ -1764,12 +1764,12 @@ end
 ----------------------------------------------------------------------
 do
     local def = {
-        Tint  = Color3.fromRGB(36, 22, 72),
-        Hi    = Color3.fromRGB(150, 220, 255),
-        Lo    = Color3.fromRGB(6, 3, 16),
-        Edge  = Color3.fromRGB(150, 120, 255),
-        Gloss = 0.7,
-        Body  = 0.66,
+        Tint  = Color3.fromRGB(22, 19, 34),
+        Hi    = Color3.fromRGB(30, 26, 46),
+        Lo    = Color3.fromRGB(18, 15, 28),
+        Edge  = Color3.fromRGB(98, 82, 150),
+        Gloss = 0,
+        Body  = 0.9,
         Veil  = 0.9,
     }
     Yqantg.Glass = Yqantg.Glass or {}
@@ -6415,6 +6415,30 @@ function Yqantg._wheelSkin(Window, gui, Root, Main, top, side, content)
     end)
 
     Root.Position = UDim2.new(.5, -80, .5, 0)
+    local function inRows(o)
+        return o:FindFirstAncestorWhichIsA("ScrollingFrame") ~= nil
+    end
+    local lastStrip, lastTheme = 0, nil
+    local function stripBox()
+        local w, h = Root.AbsoluteSize.X, Root.AbsoluteSize.Y
+        if w < 10 then return end
+        for _, o in ipairs(Root:GetDescendants()) do
+            if o:IsA("GuiObject") and not inRows(o) and o.AbsoluteSize.X >= w * 0.9 and o.AbsoluteSize.Y >= h * 0.7 then
+                o.BackgroundTransparency = 1
+                if o:IsA("ImageLabel") then o.ImageTransparency = 1 end
+                local st = o:FindFirstChildOfClass("UIStroke")
+                if st then st.Enabled = false end
+            end
+        end
+    end
+    local function paint()
+        local th = Yqantg.Themes[Yqantg.CurrentTheme]
+        VIOLET = th.Accent:Lerp(DARK, 0.2)
+        for _, g in ipairs(hub:GetDescendants()) do
+            if g:IsA("UIGradient") then g.Color = ColorSequence.new(th.Accent, th.Accent2) end
+        end
+        shown = nil
+    end
     local conn
     conn = RunService.RenderStepped:Connect(function()
         if not Root.Parent then
@@ -6423,7 +6447,7 @@ function Yqantg._wheelSkin(Window, gui, Root, Main, top, side, content)
         end
         -- strip the window box: only the title bar and the rows stay floating
         side.Visible = false
-        content.Position, content.Size = UDim2.fromOffset(0, 2), UDim2.new(1, 0, 1, -8)
+        content.Position, content.Size = UDim2.fromOffset(6, 2), UDim2.new(1, -12, 1, -8)
         content.BackgroundTransparency, Main.BackgroundTransparency, top.BackgroundTransparency = 1, 1, 1
         for _, holder in ipairs({ content, Main }) do
             local st = holder:FindFirstChildOfClass("UIStroke")
@@ -6432,10 +6456,12 @@ function Yqantg._wheelSkin(Window, gui, Root, Main, top, side, content)
 
         hub.Visible = Root.Visible and not Window.Minimized
         if not hub.Visible then return end
+        if os.clock() - lastStrip > 0.25 then lastStrip = os.clock(); stripBox() end
         fit.Scale = math.min(1, gui.AbsoluteSize.Y / 380)
         for n, tab in ipairs(Window.Tabs) do
             if not nodes[n] then addNode(n, tab) end
         end
+        if Yqantg.CurrentTheme ~= lastTheme then lastTheme = Yqantg.CurrentTheme; paint() end
         if Window.ActiveTab ~= shown then
             shown = Window.ActiveTab
             for n, node in ipairs(nodes) do
