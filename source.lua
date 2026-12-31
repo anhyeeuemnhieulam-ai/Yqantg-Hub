@@ -237,8 +237,8 @@ local Yqantg = {
     Flags        = {},
     Options      = {},
     Windows      = {},
-    CurrentTheme = "System",
-    Style        = "Classic",   -- "Float" (no frame, luxe) | "HyperOS" (soft light glass islands) | "Classic" (old neon look)
+    CurrentTheme = "Premium",
+    Style        = "HyperOS",   -- "Float" (no frame, luxe) | "HyperOS" (soft light glass islands) | "Classic" (old neon look)
     TapOutsideToClose = false,
     Island       = true,      -- Dynamic Island pill at the top of the screen
     ConfigFolder = "YqantgUI",
@@ -422,8 +422,11 @@ Yqantg.Themes["HyperOS Rose"] = th(C(255, 134, 184), C(255, 178, 130), C(255, 25
     C(26, 14, 24), C(36, 20, 34), C(50, 30, 48), C(66, 42, 64), C(190, 130, 168), C(255, 244, 250), C(196, 156, 184))
 Yqantg.Themes["HyperOS Mint"] = th(C(112, 236, 204), C(112, 190, 255), C(255, 255, 255), C(90, 160, 150), C(52, 190, 160), C(18, 64, 70),
     C(10, 22, 26), C(14, 32, 38), C(22, 46, 54), C(32, 62, 72), C(100, 170, 170), C(240, 255, 252), C(140, 186, 184))
+-- Premium: ink-navy glass + champagne gold (default)
+Yqantg.Themes.Premium = th(C(222, 194, 140), C(166, 132, 82), C(250, 232, 192), C(20, 16, 10), C(66, 56, 40), C(22, 20, 20),
+    C(11, 13, 18), C(15, 18, 24), C(21, 24, 32), C(30, 34, 44), C(78, 72, 62), C(244, 240, 232), C(156, 158, 168))
 -- order shown in Settings > THEME (themes added later by you are appended alphabetically)
-Yqantg.ThemeOrder = { "Black Crimson", "Luxe", "HyperOS", "HyperOS Rose", "HyperOS Mint", "Kurenai", "Shinobi", "Raiden", "Oni", "Onyx", "Steel", "Obsidian", "Eclipse", "Graphite", "Crimson", "Ocean", "Emerald", "Violet", "Sunset", "Sakura", "Gold", "Cyber", "Midnight", "Mint" }
+Yqantg.ThemeOrder = { "Premium", "Black Crimson", "Luxe", "HyperOS", "HyperOS Rose", "HyperOS Mint", "Kurenai", "Shinobi", "Raiden", "Oni", "Onyx", "Steel", "Obsidian", "Eclipse", "Graphite", "Crimson", "Ocean", "Emerald", "Violet", "Sunset", "Sakura", "Gold", "Cyber", "Midnight", "Mint" }
 
 -- status = shades of white / grey (the icons tell them apart)
 local Status = {
@@ -1764,12 +1767,12 @@ end
 ----------------------------------------------------------------------
 do
     local def = {
-        Tint  = Color3.fromRGB(34, 34, 37),
-        Hi    = Color3.fromRGB(170, 170, 176),
-        Lo    = Color3.fromRGB(2, 2, 3),
-        Edge  = Color3.fromRGB(190, 190, 196),
-        Gloss = 0.4,
-        Body  = 0.42,
+        Tint  = Color3.fromRGB(28, 32, 42),
+        Hi    = Color3.fromRGB(198, 184, 156),
+        Lo    = Color3.fromRGB(7, 9, 13),
+        Edge  = Color3.fromRGB(214, 190, 142),
+        Gloss = 0.28,
+        Body  = 0.72,
         Veil  = 0.9,
     }
     Yqantg.Glass = Yqantg.Glass or {}
@@ -2323,7 +2326,7 @@ local function playIntro(self)
 
     local function body()                              -- the intro IS the menu: built with the real HexUI parts
         local H = Yqantg.HexUI
-        if not self.CurrentTheme or self.CurrentTheme ~= "Hex HUD" then self:SetTheme("Hex HUD") end
+        if not self.CurrentTheme or self.CurrentTheme ~= "Premium" then self:SetTheme("Premium") end
         local root = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
             BorderSizePixel = 0, Active = true, Parent = g })
         art(root, INTRO_BG, -3, .3)
@@ -2987,7 +2990,6 @@ local function newRow(section, height)
     row.ClipsDescendants = true
     corner(row, 6)
     if HY() then row.BackgroundTransparency = 0.38 end   -- frosted glass tile
-    if Yqantg.Hex then row.BackgroundTransparency = 0.45 end   -- let the artwork show through
     local sh = sheen(row, 90, 228)
     local st = stroke(row, "Stroke", 1, 0.66)
     local stBev = bevelGrad(st)
@@ -6012,7 +6014,7 @@ end)()
 ----------------------------------------------------------------------
 -- HEX HUD skin (violet hexagonal HUD).  Off: set Yqantg.Hex = false before CreateWindow
 ----------------------------------------------------------------------
-Yqantg.Hex = true
+Yqantg.Hex = false
 Yqantg.Themes["Hex HUD"] = th(C(205, 205, 212), C(120, 120, 128), C(255, 255, 255), C(8, 8, 10), C(74, 74, 82), C(22, 22, 26),
     C(5, 5, 7), C(9, 9, 11), C(14, 14, 17), C(24, 24, 28), C(92, 92, 100), C(245, 245, 248), C(150, 150, 158))
 table.insert(Yqantg.ThemeOrder, 1, "Hex HUD")
@@ -8010,7 +8012,7 @@ function Yqantg:CreateWindow(cfg)
         if Window._pill and not Window._pillGlass then Window._pill.BackgroundTransparency = fl and 1 or 0.22; rim(Window._pill, not fl) end
         for _, p in ipairs(Window._panels) do
             if p.frame.Parent and not p.glass then            -- glass sections draw themselves (gradient fill + rim)
-                p.frame.BackgroundTransparency = (p.clear or fl) and 1 or (Yqantg.Hex and 0.75 or (on and 0.35 or 0))
+                p.frame.BackgroundTransparency = (p.clear or fl) and 1 or (on and 0.35 or 0)
                 rim(p.frame, not fl)
             end
         end
@@ -8020,28 +8022,6 @@ function Yqantg:CreateWindow(cfg)
         end
         top.BackgroundTransparency  = HY() and 1 or (on and 0.25 or 0)
         if HY() then content.BackgroundTransparency = fl and 1 or (Yqantg.Hex and 0.9 or 0.3); rim(content, not fl) end
-        if Yqantg.Hex then
-            side.BackgroundTransparency, top.BackgroundTransparency = 1, 1; rim(side, false)
-            -- the dock and topbar are separate panels: give each its own aligned slice of the artwork
-            for _, q in ipairs({ { top, 0 }, { side, TOP } }) do
-                local panel, y = q[1], q[2]
-                for _, c in ipairs(panel:GetChildren()) do          -- no solid sheets left over
-                    if c.ClassName == "Frame" and c.Size.X.Scale >= .9 and c.Size.Y.Scale >= .9 and c.Name ~= "ArtSlice" then
-                        c.BackgroundTransparency = 1
-                    end
-                end
-                if not panel:FindFirstChild("ArtSlice") then
-                    local clip = create("Frame", { Name = "ArtSlice", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
-                        BorderSizePixel = 0, ClipsDescendants = true, ZIndex = -5, Parent = panel })
-                    local pic = art(clip, MENU_BG, 0, .15)
-                    local function align()
-                        pic.Position, pic.Size = UDim2.fromOffset(0, -y), UDim2.fromOffset(Root.Size.X.Offset, Root.Size.Y.Offset)
-                    end
-                    align()
-                    Root:GetPropertyChangedSignal("Size"):Connect(align)
-                end
-            end
-        end
     end
     function Window:SetBackgroundTransparency(t)
         Window._bgAlpha = math.clamp(tonumber(t) or 0.6, 0, 1)
