@@ -6363,7 +6363,10 @@ function Yqantg._arc(side, tabList, Window)
             if b and b.Parent == tabList and b.Visible then
                 local y = slot * 38
                 local mid = top + (y + 16 - tabList.CanvasPosition.Y / sc) * sc
-                b.Position = UDim2.fromOffset(6 + math.floor(22 * bulge(mid, top, h)), y)
+                local push = b:GetAttribute("_push") or 0
+                push = push + ((tab == Window.ActiveTab and 10 or 0) - push) * 0.18
+                b:SetAttribute("_push", push)
+                b.Position = UDim2.fromOffset(6 + math.floor(22 * bulge(mid, top, h) + push), y)
                 b.Size = UDim2.new(1, -30, 0, 32)
                 slot = slot + 1
             end
@@ -6386,6 +6389,13 @@ function Yqantg._arc(side, tabList, Window)
                     if row:IsA("GuiObject") and row.Size.X.Scale == 1 then
                         local mid = row.AbsolutePosition.Y + row.AbsoluteSize.Y / 2
                         local inset = -math.floor(34 * bulge(mid, ptop, ph))
+                        local start = row:GetAttribute("_arcIn")
+                        if start then
+                            local q = math.clamp((os.clock() - start) / 0.55, 0, 1)
+                            local u = q - 1
+                            inset = inset - math.floor((1 - (1 + 2.70158 * u ^ 3 + 1.70158 * u ^ 2)) * 180)
+                            if q >= 1 then row:SetAttribute("_arcIn", nil) end
+                        end
                         if row.Size.X.Offset ~= inset then
                             row.Size = UDim2.new(1, inset, row.Size.Y.Scale, row.Size.Y.Offset)
                         end
@@ -6400,6 +6410,36 @@ function Yqantg._arc(side, tabList, Window)
             end
         end
     end)
+end
+
+-- chuyen tab dang cap: hang bung theo cung, ten tab luot qua, vet sang quet
+function Yqantg._arcSwitch(tab, dir)
+    tab._ctok = (tab._ctok or 0) + 1
+    for _, sec in ipairs(tab._secObjs or {}) do
+        if sec.Scaler then sec.Scaler.Scale = 1 end
+    end
+    local now = os.clock()
+    for i, e in ipairs(tab:_bodies()) do
+        e.pop.Scale = 1
+        if e.kind == "row" then e.inst:SetAttribute("_arcIn", now + 0.08 + math.min(i, 14) * 0.045) end
+    end
+    local content = tab.Group.Parent
+    local TS = game:GetService("TweenService")
+    local function play(o, t, goal, style, d)
+        TS:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quint, d or Enum.EasingDirection.Out), goal):Play()
+    end
+    local title = create("TextLabel", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 60), AnchorPoint = Vector2.new(0, .5),
+        Position = UDim2.new(0.35, 0, .5, dir * 60), Text = string.upper(tab.Name), Font = Enum.Font.GothamBlack, TextSize = 44,
+        TextTransparency = 0.35, ZIndex = 50, Parent = content })
+    bind(title, "TextColor3", "Accent")
+    play(title, 0.6, { Position = UDim2.new(-0.1, 0, .5, 0), TextTransparency = 1 })
+    local beam = create("Frame", { Size = UDim2.new(1, 0, 0, 70), Position = UDim2.new(0, 0, dir > 0 and 1 or -0.25, 0),
+        BorderSizePixel = 0, ZIndex = 49, Parent = content })
+    bind(beam, "BackgroundColor3", "Accent")
+    create("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1),
+        NumberSequenceKeypoint.new(.5, .55), NumberSequenceKeypoint.new(1, 1) }), Parent = beam })
+    play(beam, 0.5, { Position = UDim2.new(0, 0, dir > 0 and -0.25 or 1, 0) }, Enum.EasingStyle.Quart, Enum.EasingDirection.InOut)
+    task.delay(0.65, function() title:Destroy(); beam:Destroy() end)
 end
 
 function Yqantg:CreateWindow(cfg)
@@ -8500,17 +8540,17 @@ function Yqantg:CreateWindow(cfg)
             if prev then
                 prev._tok = (prev._tok or 0) + 1
                 local my = prev._tok
-                tween(prev.Group, 0.14, { GroupTransparency = 1, Position = UDim2.fromOffset(-dir * 30, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+                tween(prev.Group, 0.14, { GroupTransparency = 1, Position = Yqantg.Arc and UDim2.fromOffset(0, -dir * 90) or UDim2.fromOffset(-dir * 30, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
                 task.delay(0.24, function()
                     if prev._tok == my and Window.ActiveTab ~= prev then prev.Group.Visible = false end
                 end)
             end
             tab._tok = (tab._tok or 0) + 1
-            tab.Group.Position = UDim2.fromOffset(dir * 30, 0)
+            tab.Group.Position = Yqantg.Arc and UDim2.fromOffset(0, dir * 120) or UDim2.fromOffset(dir * 30, 0)
             gt(tab.Group, 1)
             tab.Group.Visible = true
-            tween(tab.Group, 0.3, { GroupTransparency = 0, Position = UDim2.fromOffset(0, 0) }, Enum.EasingStyle.Quint)
-            tab:_cascade(0.05)
+            tween(tab.Group, Yqantg.Arc and 0.55 or 0.3, { GroupTransparency = 0, Position = UDim2.fromOffset(0, 0) }, Enum.EasingStyle.Quint)
+            if Yqantg.Arc and prev then Yqantg._arcSwitch(tab, dir) else tab:_cascade(0.05) end
         else
             tab.Group.Visible = true
         end
