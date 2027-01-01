@@ -5399,7 +5399,7 @@ end
 -- 3D "System window": SurfaceGui on a Part, rotated by CFrame, held in front of the camera
 -- Off: set Yqantg.Panel3D = false before CreateWindow
 ----------------------------------------------------------------------
-Yqantg.Panel3D = false
+Yqantg.Panel3D = true
 Yqantg.Live3D = true     -- menu lives on the tilted Part (false = flat 2D menu)
 Yqantg.P3D = {}
 ;(function()   -- own function: does not use up main-chunk local registers
@@ -6011,16 +6011,10 @@ end)()
 ----------------------------------------------------------------------
 -- HEX HUD skin (violet hexagonal HUD).  Off: set Yqantg.Hex = false before CreateWindow
 ----------------------------------------------------------------------
-Yqantg.Hex = false
+Yqantg.Hex = true
 Yqantg.Themes["Hex HUD"] = th(C(205, 205, 212), C(120, 120, 128), C(255, 255, 255), C(8, 8, 10), C(74, 74, 82), C(22, 22, 26),
     C(5, 5, 7), C(9, 9, 11), C(14, 14, 17), C(24, 24, 28), C(92, 92, 100), C(245, 245, 248), C(150, 150, 158))
 table.insert(Yqantg.ThemeOrder, 1, "Hex HUD")
--- Giao diện Tím Dạ (tím chuyển dần sang đen)
-Yqantg.Themes["Tím Dạ"] = th(C(232, 142, 255), C(126, 88, 220), C(244, 190, 255), C(20, 6, 36), C(140, 66, 184), C(36, 16, 60),
-    C(10, 7, 18), C(20, 12, 34), C(18, 12, 30), C(36, 24, 56), C(112, 76, 150), C(244, 238, 255), C(166, 150, 192))
-table.insert(Yqantg.ThemeOrder, 1, "Tím Dạ")
-Yqantg.CurrentTheme, Yqantg.Style, Yqantg.Unified = "Tím Dạ", "HyperOS", true
-Yqantg.Panel3D, Yqantg.Mist = false, false
 Yqantg.HexUI = {}
 ;(function()
     local H = Yqantg.HexUI
@@ -6342,6 +6336,72 @@ Yqantg.HexUI = {}
     end
 end)()
 
+-- CUNG CONG (Arc layout). Tat: Yqantg.Arc = false truoc CreateWindow
+Yqantg.Arc = true
+function Yqantg._arc(side, tabList, Window)
+    local list = tabList:FindFirstChildOfClass("UIListLayout")
+    if list then list:Destroy() end
+    local dots = {}
+    for i = 1, 24 do
+        local d = create("Frame", { AnchorPoint = Vector2.new(.5, .5), Size = UDim2.fromOffset(3, 3), BorderSizePixel = 0, ZIndex = 6, Parent = side })
+        bind(d, "BackgroundColor3", "Accent")
+        create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = d })
+        dots[i] = d
+    end
+    local function bulge(y, top, h)
+        local n = math.clamp((y - top) / math.max(h, 1) * 2 - 1, -1, 1)
+        return 1 - n * n
+    end
+    local conn
+    conn = game:GetService("RunService").Heartbeat:Connect(function()
+        if not side:IsDescendantOf(game) then conn:Disconnect() return end
+        local sc = math.max(Window._scale or 1, 0.01)
+        local top, h = tabList.AbsolutePosition.Y, tabList.AbsoluteSize.Y
+        local slot = 0
+        for _, tab in ipairs(Window.Tabs) do
+            local b = tab.Button
+            if b and b.Parent == tabList and b.Visible then
+                local y = slot * 38
+                local mid = top + (y + 16 - tabList.CanvasPosition.Y / sc) * sc
+                b.Position = UDim2.fromOffset(6 + math.floor(22 * bulge(mid, top, h)), y)
+                b.Size = UDim2.new(1, -30, 0, 32)
+                slot = slot + 1
+            end
+        end
+        local run = math.max(h / sc, 1)
+        for i, d in ipairs(dots) do
+            local f = (i - .5) / #dots
+            d.Position = UDim2.fromOffset(tabList.Position.X.Offset + 22 * (1 - (2 * f - 1) ^ 2), tabList.Position.Y.Offset + f * run)
+            d.BackgroundTransparency = math.abs((os.clock() * .35) % 1 - f) < .08 and 0 or .55
+        end
+        local tab = Window.ActiveTab
+        if not (tab and tab.Page) then return end
+        local ptop, ph = tab.Page.AbsolutePosition.Y, tab.Page.AbsoluteSize.Y
+        for _, sec in ipairs(tab._secObjs or {}) do
+            local body = sec.Body
+            local layout = body and body:FindFirstChildOfClass("UIListLayout")
+            if layout then
+                layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+                for _, row in ipairs(body:GetChildren()) do
+                    if row:IsA("GuiObject") and row.Size.X.Scale == 1 then
+                        local mid = row.AbsolutePosition.Y + row.AbsoluteSize.Y / 2
+                        local inset = -math.floor(34 * bulge(mid, ptop, ph))
+                        if row.Size.X.Offset ~= inset then
+                            row.Size = UDim2.new(1, inset, row.Size.Y.Scale, row.Size.Y.Offset)
+                        end
+                        if not row:GetAttribute("_arc") then
+                            row:SetAttribute("_arc", true)
+                            for _, c in ipairs(row:GetDescendants()) do
+                                if c:IsA("UICorner") and c.CornerRadius == UDim.new(0, 6) then c.CornerRadius = UDim.new(0, 18) end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end)
+end
+
 function Yqantg:CreateWindow(cfg)
     cfg = cfg or {}
     local gui = Yqantg.P3D.attach(self:_ensureGui())
@@ -6396,19 +6456,6 @@ function Yqantg:CreateWindow(cfg)
     })
     corner(bgImg, 8)
     local mainSheen = sheen(Main, 65, 190)
-    do
-        corner(Main, 22)
-        local shade = create("Frame", { Name = "NightShade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1),
-            BorderSizePixel = 0, ZIndex = 0, Parent = Main })
-        create("UICorner", { CornerRadius = UDim.new(0, 22), Parent = shade })
-        create("UIGradient", { Rotation = 62, Parent = shade, Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Color3.fromRGB(150, 74, 190)), ColorSequenceKeypoint.new(0.28, Color3.fromRGB(52, 24, 82)),
-            ColorSequenceKeypoint.new(0.62, Color3.fromRGB(10, 7, 18)), ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 7, 18)) }) })
-        local function sync() shade.Visible = Yqantg.CurrentTheme == "Tím Dạ" and Main.BackgroundTransparency < 0.5 end
-        Main:GetPropertyChangedSignal("BackgroundColor3"):Connect(sync)
-        Main:GetPropertyChangedSignal("BackgroundTransparency"):Connect(sync)
-        task.defer(sync)
-    end
 
     -- depth machinery: introV (0..1 = how "deployed" the stack is), liftV (drag lift)
     local introV = create("NumberValue", { Value = 1, Parent = Root })
@@ -7001,7 +7048,7 @@ function Yqantg:CreateWindow(cfg)
     local sideSh = sheen(side, 90, 205)
     if HY() then
         -- floating dock: detached, rounded, gap to the content card
-        side.Position = UDim2.new(1, -SIDE + (FL() and 0 or 6), 0, 2); side.Size = UDim2.new(0, SIDE - 6, 1, -8)
+        side.Position = UDim2.fromOffset(FL() and 6 or 0, 2); side.Size = UDim2.new(0, SIDE - 6, 1, -8)
         corner(side, 20)
         local sideSt = stroke(side, "Stroke", 1, 0.4)
         local sideBev = bevelGrad(sideSt)
@@ -7057,9 +7104,10 @@ function Yqantg:CreateWindow(cfg)
         pinHolder.Position, pinHolder.Size = UDim2.new(0, 18, 1, -6), UDim2.new(1, -22, 0, 34)
         content.Size = UDim2.new(1, -SIDE - 14, 1, 0)
     end
+    if Yqantg.Arc then indicator.Parent = nil; Yqantg._arc(side, tabList, Window) end
     if HY() then
         -- big rounded glass card; the background picture moves inside it so it is rounded too
-        content.Position = UDim2.fromOffset(6, 2); content.Size = UDim2.new(1, -SIDE - 12, 1, -8)
+        content.Position = UDim2.fromOffset(SIDE + (FL() and 6 or 0), 2); content.Size = UDim2.new(1, -SIDE - (FL() and 12 or 0), 1, -8)
         content.BackgroundTransparency = Yqantg.Hex and 0.9 or 0.3
         bind(content, "BackgroundColor3", "Panel")
         corner(content, 22)
@@ -7618,7 +7666,7 @@ function Yqantg:CreateWindow(cfg)
             Main.BackgroundTransparency = split and 1 or old.main
             Main.ClipsDescendants = not split and old.clip
             slab.Visible, slab2.Visible, glow.Enabled = not split, not split, not split
-            side.Position = split and UDim2.new(1, -SIDE + 20, 0, 12) or old.side
+            side.Position = split and UDim2.fromOffset(-14, 12) or old.side
             content.Position = split and UDim2.new(old.cpos.X.Scale, old.cpos.X.Offset, 0, 12) or old.cpos
             content.BackgroundColor3 = resolve("Panel")
             content.BackgroundTransparency = split and 0.04 or old.content
@@ -8024,7 +8072,7 @@ function Yqantg:CreateWindow(cfg)
             local st = f and f:FindFirstChildOfClass("UIStroke")
             if st then st.Enabled = enabled end
         end
-        Main.BackgroundTransparency = (HY() and not Yqantg.Unified) and 1 or 0
+        Main.BackgroundTransparency = HY() and 1 or 0
         if Window._pill and not Window._pillGlass then Window._pill.BackgroundTransparency = fl and 1 or 0.22; rim(Window._pill, not fl) end
         for _, p in ipairs(Window._panels) do
             if p.frame.Parent and not p.glass then            -- glass sections draw themselves (gradient fill + rim)
@@ -8621,7 +8669,7 @@ function Yqantg:CreateWindow(cfg)
         page:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(fitUpdate)
 
         -- responsive columns: 1 column when narrow, 2 when wide (hysteresis stops flicker at the edge)
-        tab.Columns = o.Columns
+        tab.Columns = Yqantg.Arc and 1 or o.Columns
         local stacked
         local function relayout(force)
             local w = page.AbsoluteSize.X / math.max(scale.Scale, 0.01)
