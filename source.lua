@@ -238,7 +238,7 @@ local Yqantg = {
     Options      = {},
     Windows      = {},
     CurrentTheme = "System",
-    Style        = "HyperOS",   -- "Float" (no frame, luxe) | "HyperOS" (soft light glass islands) | "Classic" (old neon look)
+    Style        = "Classic",   -- "Float" (no frame, luxe) | "HyperOS" (soft light glass islands) | "Classic" (old neon look)
     TapOutsideToClose = false,
     Island       = true,      -- Dynamic Island pill at the top of the screen
     ConfigFolder = "YqantgUI",
@@ -427,10 +427,10 @@ Yqantg.ThemeOrder = { "Black Crimson", "Luxe", "HyperOS", "HyperOS Rose", "Hyper
 
 -- status = shades of white / grey (the icons tell them apart)
 local Status = {
-    Success = { Color3.fromRGB(72, 240, 170), "check", "SUCCESS" },
-    Error   = { Color3.fromRGB(255, 84, 128), "cross", "ERROR" },
-    Warning = { Color3.fromRGB(255, 196, 80), "!", "WARNING" },
-    Info    = { Color3.fromRGB(0, 224, 255), "i", "INFO" },
+    Success = { Color3.fromRGB(255, 255, 255), "check", "SUCCESS" },
+    Error   = { Color3.fromRGB(224, 224, 230), "cross", "ERROR" },
+    Warning = { Color3.fromRGB(184, 184, 192), "!", "WARNING" },
+    Info    = { Color3.fromRGB(146, 146, 156), "i", "INFO" },
 }
 
 ----------------------------------------------------------------------
@@ -1764,12 +1764,12 @@ end
 ----------------------------------------------------------------------
 do
     local def = {
-        Tint  = Color3.fromRGB(22, 19, 34),
-        Hi    = Color3.fromRGB(30, 26, 46),
-        Lo    = Color3.fromRGB(18, 15, 28),
-        Edge  = Color3.fromRGB(98, 82, 150),
-        Gloss = 0,
-        Body  = 0.9,
+        Tint  = Color3.fromRGB(34, 34, 37),
+        Hi    = Color3.fromRGB(170, 170, 176),
+        Lo    = Color3.fromRGB(2, 2, 3),
+        Edge  = Color3.fromRGB(190, 190, 196),
+        Gloss = 0.4,
+        Body  = 0.42,
         Veil  = 0.9,
     }
     Yqantg.Glass = Yqantg.Glass or {}
@@ -2308,7 +2308,7 @@ local function playIntro(self)
     Compat.mountGui(g)
 
     -- ===== HOLO SUMMON: your 3D avatar is scanned in on a hologram pad inside a HUD (tap = skip)
-    local VIOLET, PINK = Color3.fromRGB(168, 112, 255), Color3.fromRGB(0, 224, 255)
+    local VIOLET, PINK = Color3.fromRGB(120, 120, 128), Color3.fromRGB(225, 225, 232)
     local CYAN, WHITE, DARK = Color3.fromRGB(255, 255, 255), Color3.new(1, 1, 1), Color3.fromRGB(0, 0, 0)
     local DUR = 8
     local conn, skipConn
@@ -6012,9 +6012,15 @@ end)()
 -- HEX HUD skin (violet hexagonal HUD).  Off: set Yqantg.Hex = false before CreateWindow
 ----------------------------------------------------------------------
 Yqantg.Hex = false
-Yqantg.Themes["Hex HUD"] = th(C(168, 112, 255), C(0, 224, 255), C(214, 170, 255), C(20, 4, 48), C(108, 52, 210), C(24, 12, 54),
-    C(9, 6, 20), C(14, 9, 30), C(21, 14, 44), C(34, 23, 68), C(128, 92, 230), C(246, 242, 255), C(170, 160, 210))
+Yqantg.Themes["Hex HUD"] = th(C(205, 205, 212), C(120, 120, 128), C(255, 255, 255), C(8, 8, 10), C(74, 74, 82), C(22, 22, 26),
+    C(5, 5, 7), C(9, 9, 11), C(14, 14, 17), C(24, 24, 28), C(92, 92, 100), C(245, 245, 248), C(150, 150, 158))
 table.insert(Yqantg.ThemeOrder, 1, "Hex HUD")
+-- Giao diện Tím Dạ (tím chuyển dần sang đen)
+Yqantg.Themes["Tím Dạ"] = th(C(232, 142, 255), C(126, 88, 220), C(244, 190, 255), C(20, 6, 36), C(140, 66, 184), C(36, 16, 60),
+    C(10, 7, 18), C(20, 12, 34), C(18, 12, 30), C(36, 24, 56), C(112, 76, 150), C(244, 238, 255), C(166, 150, 192))
+table.insert(Yqantg.ThemeOrder, 1, "Tím Dạ")
+Yqantg.CurrentTheme, Yqantg.Style, Yqantg.Unified = "Tím Dạ", "HyperOS", true
+Yqantg.Panel3D, Yqantg.Mist = false, false
 Yqantg.HexUI = {}
 ;(function()
     local H = Yqantg.HexUI
@@ -6336,153 +6342,6 @@ Yqantg.HexUI = {}
     end
 end)()
 
--- WHEEL SKIN: half wheel on the right edge replaces the sidebar. Off: Yqantg.Wheel = false
-Yqantg.Wheel = true
-function Yqantg._wheelSkin(Window, gui, Root, Main, top, side, content)
-    local R, STEP, WHITE = 138, 34, Color3.new(1, 1, 1)
-    local VIOLET, CYAN, DARK = Color3.fromRGB(168, 112, 255), Color3.fromRGB(0, 224, 255), Color3.fromRGB(14, 9, 30)
-    local function new(class, props)
-        local o = Instance.new(class)
-        for k, v in pairs(props) do if k ~= "Parent" then o[k] = v end end
-        o.Parent = props.Parent
-        return o
-    end
-    local function round(o) new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = o }) end
-    local function neon(o, thick)
-        local st = new("UIStroke", { Color = WHITE, Thickness = thick, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = o })
-        return st, new("UIGradient", { Color = ColorSequence.new(VIOLET, CYAN), Rotation = 45, Parent = st })
-    end
-    local function disc(parent, size, alpha, z)
-        local f = new("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5), Size = UDim2.fromOffset(size, size),
-            BackgroundColor3 = DARK, BackgroundTransparency = alpha, ZIndex = z, Parent = parent })
-        round(f)
-        return f
-    end
-
-    local hub = new("Frame", { Name = "Wheel", AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(1, .5),
-        Size = UDim2.fromOffset(R * 2, R * 2), BackgroundTransparency = 1, Active = true, ZIndex = 20, Parent = gui })
-    local fit = new("UIScale", { Parent = hub })
-    local _, spinOuter = neon(disc(hub, R * 2 + 16, 1, 20), 1.5)
-    local _, spinMain = neon(disc(hub, R * 2, .12, 21), 3)
-    neon(disc(hub, R * 2 - 112, .35, 22), 1.5)
-    for i = 0, 35 do
-        local a = math.rad(i * 10)
-        local d = new("Frame", { AnchorPoint = Vector2.new(.5, .5), Size = UDim2.fromOffset(3, 3), BorderSizePixel = 0, ZIndex = 23,
-            Position = UDim2.new(.5, math.cos(a) * (R - 7), .5, math.sin(a) * (R - 7)), BackgroundColor3 = CYAN, BackgroundTransparency = .5, Parent = hub })
-        round(d)
-    end
-    local title = new("TextLabel", { AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(.5, -4, .5, 0), Size = UDim2.fromOffset(72, 40),
-        BackgroundTransparency = 1, TextColor3 = WHITE, Font = Enum.Font.GothamBlack, TextSize = 13, TextWrapped = true, ZIndex = 24, Parent = hub })
-
-    local nodes, offset, shown, drag = {}, 0, nil, nil
-    local function isPress(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch end
-    local function begin(i)
-        if isPress(i) then drag = { input = i, y = i.Position.Y, from = offset, moved = false } end
-    end
-    local lastMoved = false
-    local function addNode(n, tab)
-        local b = new("TextButton", { AnchorPoint = Vector2.new(.5, .5), Size = UDim2.fromOffset(46, 46), BackgroundColor3 = DARK,
-            AutoButtonColor = false, Text = tab.Name, TextColor3 = WHITE, TextSize = 10, TextWrapped = true, Font = Enum.Font.GothamBold, ZIndex = 25, Parent = hub })
-        round(b)
-        local st = neon(b, 1.5)
-        b.InputBegan:Connect(begin)
-        b.Activated:Connect(function()
-            if lastMoved then return end
-            if tab.Locked then
-                Yqantg:Notify({ Title = "Access Denied", Content = "This tab is locked.", Type = "Error" })
-            else
-                Window:SelectTab(tab)
-            end
-        end)
-        nodes[n] = { b = b, st = st, tab = tab }
-    end
-    hub.InputBegan:Connect(begin)
-    local c1 = UserInputService.InputChanged:Connect(function(i)
-        if not drag then return end
-        if i == drag.input or i.UserInputType == Enum.UserInputType.MouseMovement then
-            local dy = i.Position.Y - drag.y
-            if math.abs(dy) > 8 then drag.moved = true end
-            if drag.moved then offset = math.clamp(drag.from - dy * .5, -math.max(#nodes - 1, 0) * STEP, 0) end
-        end
-    end)
-    local c2 = UserInputService.InputEnded:Connect(function(i)
-        if drag and (i == drag.input or i.UserInputType == Enum.UserInputType.MouseButton1) then
-            lastMoved = drag.moved
-            drag = nil
-            if lastMoved then offset = math.floor(offset / STEP + .5) * STEP end
-            task.delay(.1, function() lastMoved = false end)
-        end
-    end)
-
-    Root.Position = UDim2.new(.5, -80, .5, 0)
-    local function inRows(o)
-        return o:FindFirstAncestorWhichIsA("ScrollingFrame") ~= nil
-    end
-    local lastStrip, lastTheme = 0, nil
-    local function stripBox()
-        local w, h = Root.AbsoluteSize.X, Root.AbsoluteSize.Y
-        if w < 10 then return end
-        for _, o in ipairs(Root:GetDescendants()) do
-            if o:IsA("GuiObject") and not inRows(o) and o.AbsoluteSize.X >= w * 0.9 and o.AbsoluteSize.Y >= h * 0.7 then
-                o.BackgroundTransparency = 1
-                if o:IsA("ImageLabel") then o.ImageTransparency = 1 end
-                local st = o:FindFirstChildOfClass("UIStroke")
-                if st then st.Enabled = false end
-            end
-        end
-    end
-    local function paint()
-        local th = Yqantg.Themes[Yqantg.CurrentTheme]
-        VIOLET = th.Accent:Lerp(DARK, 0.2)
-        for _, g in ipairs(hub:GetDescendants()) do
-            if g:IsA("UIGradient") then g.Color = ColorSequence.new(th.Accent, th.Accent2) end
-        end
-        shown = nil
-    end
-    local conn
-    conn = RunService.RenderStepped:Connect(function()
-        if not Root.Parent then
-            conn:Disconnect(); c1:Disconnect(); c2:Disconnect(); hub:Destroy()
-            return
-        end
-        -- strip the window box: only the title bar and the rows stay floating
-        side.Visible = false
-        content.Position, content.Size = UDim2.fromOffset(6, 2), UDim2.new(1, -12, 1, -8)
-        content.BackgroundTransparency, Main.BackgroundTransparency, top.BackgroundTransparency = 1, 1, 1
-        for _, holder in ipairs({ content, Main }) do
-            local st = holder:FindFirstChildOfClass("UIStroke")
-            if st then st.Enabled = false end
-        end
-
-        hub.Visible = Root.Visible and not Window.Minimized
-        if not hub.Visible then return end
-        if os.clock() - lastStrip > 0.25 then lastStrip = os.clock(); stripBox() end
-        fit.Scale = math.min(1, gui.AbsoluteSize.Y / 380)
-        for n, tab in ipairs(Window.Tabs) do
-            if not nodes[n] then addNode(n, tab) end
-        end
-        if Yqantg.CurrentTheme ~= lastTheme then lastTheme = Yqantg.CurrentTheme; paint() end
-        if Window.ActiveTab ~= shown then
-            shown = Window.ActiveTab
-            for n, node in ipairs(nodes) do
-                local on = node.tab == shown
-                if on then offset = -(n - 1) * STEP; title.Text = node.tab.Name end
-                node.b.BackgroundColor3 = on and VIOLET or DARK
-                node.st.Thickness = on and 3.5 or 1.5
-                tween(node.b, .25, { Size = UDim2.fromOffset(on and 60 or 46, on and 60 or 46) })
-            end
-        end
-        for n, node in ipairs(nodes) do
-            local deg = 180 + (n - 1) * STEP + offset
-            local a = math.rad(deg)
-            node.b.Position = UDim2.new(.5, math.cos(a) * (R - 31), .5, math.sin(a) * (R - 31))
-            node.b.Visible = math.abs(deg - 180) <= 80
-        end
-        local t = os.clock() * 40
-        spinMain.Rotation, spinOuter.Rotation = t % 360, -t % 360
-    end)
-end
-
 function Yqantg:CreateWindow(cfg)
     cfg = cfg or {}
     local gui = Yqantg.P3D.attach(self:_ensureGui())
@@ -6492,9 +6351,9 @@ function Yqantg:CreateWindow(cfg)
     self._hold = true      -- everything built before the entrance plays stays hidden (see Ent in this function)
     local function vgate() return Window.Visible and not Window._busy end
 
-    local fs = cfg.Size or (Yqantg.Wheel and UDim2.fromOffset(440, 320)) or (Yqantg.Hex and UDim2.fromOffset(720, 440)) or UDim2.fromOffset(600, 380)
+    local fs = cfg.Size or (Yqantg.Hex and UDim2.fromOffset(720, 440)) or UDim2.fromOffset(600, 380)
     local TOP, SIDE = Yqantg.Hex and 72 or 46, Yqantg.Hex and 178 or 152
-    if not cfg.Theme then self:SetTheme("Hex HUD") end
+    if Yqantg.Hex and not cfg.Theme then self:SetTheme("Hex HUD") end
     -- FLOAT style = the layout spans the whole screen (below Roblox's own top buttons), no window box
     local FLOAT_TOP = 60
     if FL() then
@@ -6537,6 +6396,19 @@ function Yqantg:CreateWindow(cfg)
     })
     corner(bgImg, 8)
     local mainSheen = sheen(Main, 65, 190)
+    do
+        corner(Main, 22)
+        local shade = create("Frame", { Name = "NightShade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1),
+            BorderSizePixel = 0, ZIndex = 0, Parent = Main })
+        create("UICorner", { CornerRadius = UDim.new(0, 22), Parent = shade })
+        create("UIGradient", { Rotation = 62, Parent = shade, Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(150, 74, 190)), ColorSequenceKeypoint.new(0.28, Color3.fromRGB(52, 24, 82)),
+            ColorSequenceKeypoint.new(0.62, Color3.fromRGB(10, 7, 18)), ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 7, 18)) }) })
+        local function sync() shade.Visible = Yqantg.CurrentTheme == "Tím Dạ" and Main.BackgroundTransparency < 0.5 end
+        Main:GetPropertyChangedSignal("BackgroundColor3"):Connect(sync)
+        Main:GetPropertyChangedSignal("BackgroundTransparency"):Connect(sync)
+        task.defer(sync)
+    end
 
     -- depth machinery: introV (0..1 = how "deployed" the stack is), liftV (drag lift)
     local introV = create("NumberValue", { Value = 1, Parent = Root })
@@ -7129,7 +7001,7 @@ function Yqantg:CreateWindow(cfg)
     local sideSh = sheen(side, 90, 205)
     if HY() then
         -- floating dock: detached, rounded, gap to the content card
-        side.Position = UDim2.fromOffset(FL() and 6 or 0, 2); side.Size = UDim2.new(0, SIDE - 6, 1, -8)
+        side.Position = UDim2.new(1, -SIDE + (FL() and 0 or 6), 0, 2); side.Size = UDim2.new(0, SIDE - 6, 1, -8)
         corner(side, 20)
         local sideSt = stroke(side, "Stroke", 1, 0.4)
         local sideBev = bevelGrad(sideSt)
@@ -7187,7 +7059,7 @@ function Yqantg:CreateWindow(cfg)
     end
     if HY() then
         -- big rounded glass card; the background picture moves inside it so it is rounded too
-        content.Position = UDim2.fromOffset(SIDE + (FL() and 6 or 0), 2); content.Size = UDim2.new(1, -SIDE - (FL() and 12 or 0), 1, -8)
+        content.Position = UDim2.fromOffset(6, 2); content.Size = UDim2.new(1, -SIDE - 12, 1, -8)
         content.BackgroundTransparency = Yqantg.Hex and 0.9 or 0.3
         bind(content, "BackgroundColor3", "Panel")
         corner(content, 22)
@@ -7746,7 +7618,7 @@ function Yqantg:CreateWindow(cfg)
             Main.BackgroundTransparency = split and 1 or old.main
             Main.ClipsDescendants = not split and old.clip
             slab.Visible, slab2.Visible, glow.Enabled = not split, not split, not split
-            side.Position = split and UDim2.fromOffset(-14, 12) or old.side
+            side.Position = split and UDim2.new(1, -SIDE + 20, 0, 12) or old.side
             content.Position = split and UDim2.new(old.cpos.X.Scale, old.cpos.X.Offset, 0, 12) or old.cpos
             content.BackgroundColor3 = resolve("Panel")
             content.BackgroundTransparency = split and 0.04 or old.content
@@ -8152,7 +8024,7 @@ function Yqantg:CreateWindow(cfg)
             local st = f and f:FindFirstChildOfClass("UIStroke")
             if st then st.Enabled = enabled end
         end
-        Main.BackgroundTransparency = HY() and 1 or 0
+        Main.BackgroundTransparency = (HY() and not Yqantg.Unified) and 1 or 0
         if Window._pill and not Window._pillGlass then Window._pill.BackgroundTransparency = fl and 1 or 0.22; rim(Window._pill, not fl) end
         for _, p in ipairs(Window._panels) do
             if p.frame.Parent and not p.glass then            -- glass sections draw themselves (gradient fill + rim)
@@ -9549,7 +9421,6 @@ function Yqantg:CreateWindow(cfg)
     Window:_glass()
     intro()
 
-    if Yqantg.Wheel then Yqantg._wheelSkin(Window, gui, Root, Main, top, side, content) end
     return Window
 end
 
